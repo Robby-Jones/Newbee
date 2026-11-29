@@ -166,12 +166,12 @@ struct LiveActivityReviewGallery: View {
         return ZStack {
             Color(white: 0.11).ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     darkCaption("CarPlay Dashboard (approximate size)")
                     ForEach(samples) { sample in
                         VStack(alignment: .leading, spacing: 3) {
                             darkCaption(sample.caption)
-                            smallTile(sample, width: 300, height: 84, corner: 18)
+                            smallTile(sample, width: 300, height: 72, corner: 18)
                         }
                     }
                     darkCaption("Apple Watch Smart Stack")
@@ -182,7 +182,7 @@ struct LiveActivityReviewGallery: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 50)
+                .padding(.top, 8)
             }
         }
         .accessibilityIdentifier("liveActivityReview.carPlay")

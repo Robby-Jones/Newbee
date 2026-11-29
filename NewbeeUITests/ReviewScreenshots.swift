@@ -200,7 +200,9 @@ final class ReviewScreenshots: ScreenshotTestCase {
         XCTAssertTrue(app.staticTexts["settings.infoText"].firstMatch.waitForExistence(timeout: 5))
         settle()
         capture("settings-info-notifications-popover")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        // The popover covers the top of this short page (title and back button), so tap the
+        // empty space below the section to close it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
         settle()
         app.navigationBars["Notifications"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))

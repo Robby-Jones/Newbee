@@ -131,11 +131,16 @@ struct SmallSinceLastFeedContent: View {
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                Text("Last fed: \(since, style: .time)")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(palette.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                // The Watch's tile is narrower than CarPlay's: drop "Last fed:" there rather
+                // than cut the time off.
+                ViewThatFits(in: .horizontal) {
+                    Text("Last fed: \(since, style: .time)")
+                    Text("Fed \(since, style: .time)")
+                    Text(since, style: .time)
+                }
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundStyle(palette.primaryText)
+                .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
