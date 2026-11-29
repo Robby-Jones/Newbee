@@ -91,6 +91,7 @@ Run each case on an **iPhone 14 Pro or later** (Dynamic Island). Where marked �
 | D30 | Let a shift run to its end time | The parent who slept gets "While you slept" and sees the card on Home until they close it; the parent on call sees neither |
 | D31 | Look at Home, History (filter and + menus), a Day in Calendar, the edit sheet and the Lock Screen after a feed, in light and dark mode | Breastfeed, Bottle and Pumping show the new two-tone icons (parent with baby, bottle, pump), crisp and in each feed's color; menus show them too |
 | D32 | Settings → Appearance → Live Activity: pick Dark Sage, then Light Ocean, then Black, then Match app theme, with the since-last-feed activity and then a running feed on the Lock Screen | The Lock Screen card changes to each color within a few seconds (text readable, "+" in the card's color); the expanded Dynamic Island stays black with its "+" in the picked color; changing the app Color while a card is picked leaves the card as picked |
+| D33 | iPhone on iOS 26+, connected to CarPlay (a car or Xcode's CarPlay Simulator): start a feed, switch side, pause, then End | The CarPlay Dashboard shows the black Newbee card: the running side's L/R badge, the total ticking and "Feeding on left"; "Paused" with a ring badge when paused; after End the baby photo with the bee, "28 min, 30 sec ago" and "Last fed: <time>". Nothing on it reacts to a tap. An Apple Watch's Smart Stack shows the same card |
 
 ## 6. CI
 

@@ -81,6 +81,18 @@ final class ReviewScreenshots: ScreenshotTestCase {
         }
     }
 
+    /// The Live Activity's small layout for CarPlay and Apple Watch, drawn in the app on mock
+    /// Dashboard and Smart Stack tiles (`LiveActivityReviewGallery`).
+    @MainActor
+    func testCarPlayLiveActivity() throws {
+        let app = launch(["-liveActivityReview", "carPlay"])
+        let page = app.descendants(matching: .any)["liveActivityReview.carPlay"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 15))
+        settle()
+        capture("carplay-live-activity")
+        app.terminate()
+    }
+
     /// The pink theme: Settings → Appearance with the theme and icon pickers, then each tab in
     /// pink. The simulator's appearance (light or dark) comes from the workflow input.
     @MainActor
