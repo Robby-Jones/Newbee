@@ -14,7 +14,7 @@ import UIKit
 /// `darkCards`, every Live Activity color from Settings, `island`, or `carPlay`, the small layout
 /// CarPlay and Apple Watch show).
 struct LiveActivityReviewGallery: View {
-    enum Page: String { case lockScreen, lockScreenPink, lockScreenThemes, lightCards, darkCards, island }
+    enum Page: String { case lockScreen, lockScreenPink, lockScreenThemes, lightCards, darkCards, island, carPlay }
 
     static var requestedPage: Page? {
         guard AppConfiguration.isUITesting,
