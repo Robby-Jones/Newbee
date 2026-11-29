@@ -203,6 +203,25 @@ side pills and controls are one shared view (`ActivitySidesAndControls`). Minima
     night) outlives the activity: the system ends it, and it may stay up to 4 h more with the
     count still drawn. It is replaced at the next feed.
 
+### 3.6 CarPlay and Apple Watch (small family)
+- iOS 26 and later forwards Live Activities to the **CarPlay Dashboard** (or a banner at the bottom
+  when the Dashboard isn't showing). The Apple Watch Smart Stack (iOS 18 / watchOS 11) uses the
+  same `ActivityFamily.small`, and a view can't tell the two apart. Without a small layout both
+  show only the island's compact leading and trailing pieces.
+- `FeedingLiveActivity` adds `.supplementalActivityFamilies([.small])`; `FeedingActivityView`
+  reads `\.activityFamily` and draws `SmallActivityContent` (`LiveActivityIntents/`, so the
+  review gallery draws the same view). iOS 18 is the app's minimum, so no availability check:
+  iOS 18–25 just never shows it in CarPlay.
+- Robby's picks (2026-11-29): both states; while feeding the running side's L/R badge (ring when
+  paused), the big total and "Feeding on left" / "Paused" / "Still feeding?"; after End the baby
+  photo with the bee, "28 min, 30 sec ago" and "Last fed: 10:33 PM" (no feed detail line);
+  always black with the Live Activity color's accents (`ActivityPalette.island`), like the island.
+- **Nothing to tap.** CarPlay Live Activities aren't interactive (Apple, WWDC25 "Turbocharge your
+  app for CarPlay"), so the small layout has no side pills, Pause, End or "+". No CarPlay
+  entitlement or CarPlay app is needed.
+- Test with Xcode's CarPlay Simulator (Additional Tools for Xcode) or a car. iOS 26.0.x could leave
+  old text under new text in CarPlay while the phone's screen was off; fixed in 26.1.
+
 ## 4. App Intents
 
 | Intent | Params | Behavior |
