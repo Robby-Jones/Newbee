@@ -151,11 +151,15 @@ struct HomeWidgetFeeding: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 SmallSideBadge(side: state.currentSide, filled: state.status == .active, size: 30)
-                Text(status)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(state.status == .active ? palette.sideInk(state.currentSide) : palette.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                // "Feeding on right" is wider than the small widget allows on some iPhones (it
+                // was cut off on Robby's); the badge already names the side, so drop it then.
+                ViewThatFits(in: .horizontal) {
+                    Text(status)
+                    Text(shortStatus)
+                }
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(state.status == .active ? palette.sideInk(state.currentSide) : palette.secondaryText)
+                .lineLimit(1)
             }
             Spacer(minLength: 6)
             total
@@ -192,6 +196,11 @@ struct HomeWidgetFeeding: View {
     private var status: String {
         guard state.status == .active else { return String(localized: "Paused") }
         return state.currentSide == .left ? String(localized: "Feeding on left") : String(localized: "Feeding on right")
+    }
+
+    /// `status` without the side, for when it doesn't fit next to the badge.
+    private var shortStatus: String {
+        state.status == .active ? String(localized: "Feeding") : String(localized: "Paused")
     }
 }
 

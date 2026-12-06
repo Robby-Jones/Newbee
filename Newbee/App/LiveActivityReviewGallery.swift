@@ -210,7 +210,8 @@ struct LiveActivityReviewGallery: View {
     // MARK: - Home Screen widget
 
     /// Every state in one appearance, at an iPhone 16 Pro's small widget size: since the last
-    /// feed (photo, then a bottle with no photo), a feed running and paused, and before any feed.
+    /// feed (photo, then a bottle with no photo), a feed running and paused, before any feed, and
+    /// running on the right.
     private func homeWidgets(_ scheme: ColorScheme) -> some View {
         VStack(spacing: 24) {
             HStack(spacing: 24) {
@@ -223,7 +224,7 @@ struct LiveActivityReviewGallery: View {
             }
             HStack(spacing: 24) {
                 homeWidget(HomeWidgetSnapshot(state: nil), scheme: scheme)
-                Color.clear.frame(width: 170, height: 170)
+                homeWidget(WidgetSample.runningRight, scheme: scheme)
             }
             Spacer(minLength: 0)
         }
@@ -343,6 +344,8 @@ private enum WidgetSample {
     static let bottle = HomeWidgetSnapshot(state: Sample.all[2].state, babyName: "Ella")
     static let running = HomeWidgetSnapshot(state: SmallSample.all[0].state, babyName: "Millie")
     static let paused = HomeWidgetSnapshot(state: SmallSample.all[1].state, babyName: "Millie")
+    /// "Feeding on right" is the widest status line (cut off on a real iPhone once).
+    static let runningRight = HomeWidgetSnapshot(state: SmallSample.all[2].state, babyName: "Millie")
 }
 
 /// Samples for the small layout: a feed running, paused and left running too long, then three
