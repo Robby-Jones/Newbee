@@ -94,57 +94,15 @@ final class WidgetReloadCounter {
 @MainActor
 @Suite("newbee:// links from the widget")
 struct HomeWidgetLinkTests {
-    @Test func startLinkStartsThatSideAndShowsTheTimer() async throws {
-        let dependencies = AppDependencies(clock: TestClock(), storage: .inMemory)
-        let model = FeedingSessionUIModel(controller: dependencies.sessionManager)
-        let root = RootView(sessionModel: model)
-        root.handleLink(NewbeeLink.startFeed(on: .right))
-        #expect(dependencies.sessionManager.activeSession?.openSegment?.side == .right)
-        #expect(model.isTimerPresented)
-
-        // Left during the feed switches sides; it never pauses.
-        root.handleLink(NewbeeLink.startFeed(on: .left))
-        #expect(dependencies.sessionManager.activeSession?.status == .active)
-        #expect(dependencies.sessionManager.activeSession?.openSegment?.side == .left)
-    }
-
-    /// The running side's button pauses only the feed it was drawn for, and opens the timer.
-    @Test func pauseLinkPausesThatFeedAndShowsTheTimer() async throws {
+    /// A tap on the widget during a feed opens the timer; it never changes the feed.
+    @Test func timerLinkShowsTheTimer() throws {
         let dependencies = AppDependencies(clock: TestClock(), storage: .inMemory)
         let manager = dependencies.sessionManager
         let model = FeedingSessionUIModel(controller: manager)
-        let root = RootView(sessionModel: model)
         try manager.start(side: .left)
-        let id = try #require(manager.activeSession?.id)
-
-        // A link for another feed only shows the timer.
-        root.handleLink(NewbeeLink.pauseFeed(UUID()))
+        RootView(sessionModel: model).handleLink(NewbeeLink.timer)
+        #expect(model.isTimerPresented)
         #expect(manager.activeSession?.status == .active)
-        #expect(model.isTimerPresented)
-
-        root.handleLink(NewbeeLink.pauseFeed(id))
-        #expect(manager.activeSession?.status == .paused)
-        // Again (a widget not redrawn yet): stays paused, never resumes.
-        root.handleLink(NewbeeLink.pauseFeed(id))
-        #expect(manager.activeSession?.status == .paused)
-    }
-
-    /// End ends the feed it was drawn for and shows its summary.
-    @Test func endLinkEndsThatFeedAndShowsTheSummary() async throws {
-        let dependencies = AppDependencies(clock: TestClock(), storage: .inMemory)
-        let manager = dependencies.sessionManager
-        let model = FeedingSessionUIModel(controller: manager)
-        let root = RootView(sessionModel: model)
-        try manager.start(side: .right)
-        let id = try #require(manager.activeSession?.id)
-
-        root.handleLink(NewbeeLink.endFeed(UUID()))
-        #expect(manager.activeSession?.id == id)
-
-        root.handleLink(NewbeeLink.endFeed(id))
-        #expect(manager.activeSession == nil)
-        #expect(model.isTimerPresented)
-        #expect(model.completedSummary?.id == id)
     }
 
     @Test func otherLinksDoNothing() {

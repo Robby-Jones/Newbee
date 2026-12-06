@@ -68,7 +68,7 @@ struct RootView: View {
 }
 
 extension RootView {
-    /// A `newbee://` link: the Live Activity's "+" and the Home Screen widget's buttons. Each one
+    /// A `newbee://` link: the Live Activity's "+" and a tap on the Home Screen widget. Each one
     /// lands on Home, under the timer when it opens one.
     func handleLink(_ url: URL) {
         guard let destination = NewbeeLink.destination(of: url) else { return }
@@ -78,22 +78,6 @@ extension RootView {
             break
         case .timer:
             sessionModel?.openTimer()
-        case .startFeed(let side):
-            // Starts on that side, or switches to it during a feed (never pauses).
-            sessionModel?.startFromHome(side: side)
-        case .pauseFeed(let id):
-            // Only the feed the widget showed, and only while it runs: a tap never resumes.
-            if let session = sessionModel?.activeSession, session.id == id, session.status == .active,
-               let side = session.openSegment?.side {
-                sessionModel?.tapSide(side)
-            }
-            sessionModel?.openTimer()
-        case .endFeed(let id):
-            sessionModel?.openTimer()
-            // Ends it only if it's still the open feed; the timer shows its summary.
-            if sessionModel?.activeSession?.id == id {
-                sessionModel?.endSession()
-            }
         }
     }
 }

@@ -311,12 +311,10 @@ Format details: Huckleberry gives minutes per side but not the order, so feeds t
 See `TIMER_ENGINE.md` §5.
 
 ### 3.12 Home Screen widget
-Small and medium, like Huckleberry's and Baby Tracker's widgets. Colors follow the app: the theme's card and accent, in light or dark per Settings → Appearance (System follows the Home Screen).
+Small only (Robby, 2026-12-06), like Huckleberry's and Baby Tracker's widgets. Tapping opens the timer during a feed, else Home. Colors follow the app: the theme's card and accent, in light or dark per Settings → Appearance (System follows the Home Screen).
 - **After a feed:** the baby's photo (or initial) with the bee, the last feed's icon in its color at the top right, then "2 hr, 15 min ago" (ticking), "Last fed 9:42 PM" (start or end per "Count from") and the side times or bottle amount.
 - **During a feed:** the running side's badge and "Feeding on left" (or "Paused"), the feed's total ticking, "Started 9:42 PM".
 - **Before any feed:** the bee, "No feeds yet", "Tap to start one".
-- **Medium after a feed:** a copy of the Lock Screen Live Activity's card: photo (or initial) with the bee and the name, "28 min, 30 sec ago", bold "Last fed: 9:42 PM", the feed's icon and amount, and the round "+" that opens Home. Before any feed: the bee, "No feeds yet" and the "+".
-- **Medium during a feed:** Left and Right side by side with each side's time (the running one filled with a small pause sign), End underneath. Each opens the app and does it there: the running side pauses, the other side switches (or resumes on it when paused), End ends the feed and shows the Feed saved summary. A tap anywhere else opens Home, or the timer during a feed.
 
 ---
 

@@ -6,18 +6,9 @@ import NewbeeShared
 import SwiftUI
 import UIKit
 
-/// The Home Screen widget's sizes.
-enum HomeWidgetSize {
-    /// A glance: time since the last feed, or the running feed. Tapping opens the app.
-    case small
-    /// After a feed, the Lock Screen Live Activity's card ("+" opens Home). During a feed, the
-    /// glance plus Left, Right and End, which open the app to do it.
-    case medium
-}
-
-/// The Home Screen widget (docs/LIVE_ACTIVITIES.md §10, docs/UX_SPEC.md §3.12).
+/// The Home Screen widget, small only (docs/LIVE_ACTIVITIES.md §10, docs/UX_SPEC.md §3.12).
 ///
-/// Small, after a feed:
+/// After a feed:
 ///
 /// ```
 ///   (photo)🐝            (🍼)
@@ -27,45 +18,21 @@ enum HomeWidgetSize {
 ///   90 mL
 /// ```
 ///
-/// Medium, after a feed: the Lock Screen Live Activity's since-last-feed card, the same layout
-/// and sizes (`SinceLastFeedActivityContent`), with its round "+" that opens Home. During a
-/// feed: the running feed, and Left / Right / End buttons (`HomeWidgetButtons`) that open the
-/// app to pause, switch or end.
+/// During a feed: the running side, the total ticking and when it started. Tapping opens the
+/// timer during a feed, else Home.
 ///
 /// Colors follow the app: the theme's card and accent, in light or dark per the app's Appearance
 /// setting (`HomeWidgetSnapshot.appearance`; System follows the Home Screen).
 struct HomeWidgetContent: View {
     let snapshot: HomeWidgetSnapshot
-    let size: HomeWidgetSize
     /// The baby's photo; `nil` draws the initial (or the bee with no name either).
     var photo: UIImage?
 
     var body: some View {
-        switch size {
-        case .small:
-            HomeWidgetGlance(snapshot: snapshot, photo: photo)
-        case .medium:
-            if let feed = snapshot.state, feed.status != .ended, let sessionID = feed.sessionID {
-                HStack(spacing: 14) {
-                    HomeWidgetFeeding(state: feed)
-                        .frame(maxWidth: .infinity)
-                    HomeWidgetButtons(feed: feed, sessionID: sessionID)
-                        .frame(width: 148)
-                }
-            } else if let state = snapshot.state, let since = state.sinceLastFeedStart {
-                SinceLastFeedActivityContent(
-                    state: state, babyName: snapshot.babyName, since: since, style: .lockScreen, photo: photo
-                )
-            } else {
-                HStack(spacing: 12) {
-                    HomeWidgetNoFeeds()
-                    NewFeedButton(size: 60)
-                }
-            }
-        }
+        HomeWidgetGlance(snapshot: snapshot, photo: photo)
     }
 
-    /// Where a tap outside the buttons goes: the timer during a feed, else Home.
+    /// Where a tap goes: the timer during a feed, else Home.
     static func url(for snapshot: HomeWidgetSnapshot) -> URL {
         snapshot.isFeedOpen ? NewbeeLink.timer : NewbeeLink.home
     }
@@ -103,7 +70,7 @@ extension ActivityPalette {
 
 // MARK: - Glance
 
-/// The widget's left part (all of the small one): the feed now, or the time since the last one.
+/// The whole widget: the feed now, or the time since the last one.
 struct HomeWidgetGlance: View {
     let snapshot: HomeWidgetSnapshot
     var photo: UIImage?
@@ -251,114 +218,6 @@ struct HomeWidgetNoFeeds: View {
     }
 }
 
-// MARK: - Buttons
-
-/// The medium widget's buttons during a feed: Left and Right side by side, End under them. Each
-/// opens the app, which then does it at once: the running side pauses, the other side switches
-/// to it (or resumes on it when paused), and End ends the feed and shows its summary.
-///
-/// Links, not App Intents: an intent's change only shows once iOS has woken the app in the
-/// background and redrawn the widget, which took 3 to 4 seconds on device.
-struct HomeWidgetButtons: View {
-    let feed: FeedingActivityAttributes.ContentState
-    let sessionID: UUID
-    @Environment(\.activityPalette) private var palette
-
-    var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                sideButton(.left)
-                sideButton(.right)
-            }
-            Link(destination: NewbeeLink.endFeed(sessionID)) {
-                HStack(spacing: 6) {
-                    Image(systemName: "stop.fill")
-                        .font(.system(size: 12, weight: .bold))
-                    Text("End")
-                        .font(.system(size: 15, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .foregroundStyle(palette.destructiveInk)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(palette.destructiveInk.opacity(0.14)))
-            }
-            .frame(height: 46)
-            .accessibilityLabel("End feeding")
-        }
-    }
-
-    private func sideButton(_ side: Side) -> some View {
-        let url = feed.isRunning(side) ? NewbeeLink.pauseFeed(sessionID) : NewbeeLink.startFeed(on: side)
-        return Link(destination: url) {
-            HomeWidgetSideButton(side: side, state: feed)
-        }
-        .accessibilityLabel(accessibilityLabel(side))
-    }
-
-    private func accessibilityLabel(_ side: Side) -> String {
-        let name = side == .left ? String(localized: "left") : String(localized: "right")
-        if feed.isRunning(side) { return String(localized: "Pause feeding on \(name)") }
-        if feed.status == .paused { return String(localized: "Resume on \(name)") }
-        return String(localized: "Switch to \(name)")
-    }
-}
-
-/// One side's button during a feed: its name and that side's time. Filled for the side that's
-/// running, which shows a small pause sign since a tap pauses it.
-struct HomeWidgetSideButton: View {
-    let side: Side
-    let state: FeedingActivityAttributes.ContentState
-    @Environment(\.activityPalette) private var palette
-
-    private var isRunning: Bool { state.isRunning(side) }
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(side == .left ? "Left" : "Right")
-                .font(.system(size: 16, weight: .bold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            detail
-                .font(.system(size: 12, weight: .semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .multilineTextAlignment(.center)
-        }
-        .foregroundStyle(isRunning ? palette.onFill : palette.sideInk(side))
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-            if isRunning {
-                shape.fill(palette.sideFill(side))
-            } else {
-                shape.fill(palette.sideFill(side).opacity(0.2))
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if isRunning {
-                Image(systemName: "pause.fill")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(palette.onFill)
-                    .padding(7)
-                    .accessibilityHidden(true)
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    @ViewBuilder
-    private var detail: some View {
-        if isRunning, let start = state.runningSideTimerStart {
-            Text(timerInterval: start...Date.distantFuture, countsDown: false)
-        } else {
-            Text(LiveActivityFormat.clock(state.accumulated(on: side)))
-        }
-    }
-}
-
 // MARK: - Whole widget
 
 /// The widget's colors and its tap target around `HomeWidgetContent`: the palette for the
@@ -366,7 +225,6 @@ struct HomeWidgetSideButton: View {
 /// review gallery draws a rounded card instead.
 struct HomeWidgetRoot: View {
     let snapshot: HomeWidgetSnapshot
-    let size: HomeWidgetSize
     var photo: UIImage?
     /// The Home Screen's appearance, used when the app's Appearance is System.
     let systemColorScheme: ColorScheme
@@ -384,7 +242,7 @@ struct HomeWidgetRoot: View {
     }
 
     var body: some View {
-        HomeWidgetContent(snapshot: snapshot, size: size, photo: photo)
+        HomeWidgetContent(snapshot: snapshot, photo: photo)
             .environment(\.activityPalette, palette)
             .environment(\.colorScheme, colorScheme)
     }

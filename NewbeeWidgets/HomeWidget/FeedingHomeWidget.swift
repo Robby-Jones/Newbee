@@ -2,7 +2,7 @@ import NewbeeShared
 import SwiftUI
 import WidgetKit
 
-/// The Home Screen widget, small and medium (docs/LIVE_ACTIVITIES.md §10). It draws the summary
+/// The Home Screen widget, small only (docs/LIVE_ACTIVITIES.md §10). It draws the summary
 /// the app saves to the App Group (`HomeWidgetSnapshot`); the app reloads it after each change.
 struct FeedingHomeWidget: Widget {
     var body: some WidgetConfiguration {
@@ -10,8 +10,8 @@ struct FeedingHomeWidget: Widget {
             FeedingHomeWidgetView(entry: entry)
         }
         .configurationDisplayName("Feeding")
-        .description("Time since the last feed, or the feed running now. During a feed the medium size adds Left, Right and End.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("Time since the last feed, or the feed running now.")
+        .supportedFamilies([.systemSmall])
     }
 }
 
@@ -53,13 +53,11 @@ struct FeedingHomeWidgetProvider: TimelineProvider {
 
 struct FeedingHomeWidgetView: View {
     let entry: FeedingHomeWidgetEntry
-    @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let root = HomeWidgetRoot(
             snapshot: entry.snapshot,
-            size: family == .systemMedium ? .medium : .small,
             photo: LiveActivityAvatar.load(),
             systemColorScheme: colorScheme
         )
