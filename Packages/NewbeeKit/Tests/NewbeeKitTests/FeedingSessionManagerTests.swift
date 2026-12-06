@@ -452,6 +452,44 @@ struct FeedingSessionManagerTests {
         #expect(activity.synced.last == .some(manager.lastCompletedSession))
     }
 
+    // MARK: Home Screen widget Left / Right
+
+    @Test func remoteStartBeginsAFeedWhenNoneIsOpen() async throws {
+        let manager = makeManager()
+        await manager.startRemote(side: .right)
+        #expect(manager.activeSession?.status == .active)
+        #expect(manager.activeSession?.openSegment?.side == .right)
+        #expect(activity.synced.last??.openSegment?.side == .right)
+    }
+
+    @Test func remoteStartSwitchesSidesAndNeverPauses() async throws {
+        let manager = makeManager()
+        await manager.startRemote(side: .left)
+        let id = try #require(manager.activeSession?.id)
+        let revision = manager.activeSession?.revision
+        clock.advance(by: 120)
+        // The running side again: nothing changes.
+        await manager.startRemote(side: .left)
+        #expect(manager.activeSession?.status == .active)
+        #expect(manager.activeSession?.revision == revision)
+        // The other side switches, in the same feed.
+        await manager.startRemote(side: .right)
+        #expect(manager.activeSession?.id == id)
+        #expect(manager.activeSession?.openSegment?.side == .right)
+    }
+
+    @Test func remoteStartResumesAPausedFeedOnThatSide() async throws {
+        let manager = makeManager()
+        try manager.start(side: .left)
+        clock.advance(by: 120)
+        try manager.pause()
+        clock.advance(by: 60)
+        await manager.startRemote(side: .right)
+        #expect(manager.activeSession?.status == .active)
+        #expect(manager.activeSession?.openSegment?.side == .right)
+        #expect(repository.sessions.count == 1)
+    }
+
     // MARK: Since last feed
 
     @Test func endingKeepsSyncingTheFinishedFeedForTheSinceLastFeedCount() async throws {

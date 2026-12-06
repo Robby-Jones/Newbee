@@ -280,6 +280,21 @@ public final class FeedingSessionManager {
         await waitForPendingEffects()
     }
 
+    /// Feed on `side` from outside the app UI (the Home Screen widget's Left and Right): starts a
+    /// feed when none is open, otherwise switches to that side, or resumes on it when paused. A
+    /// tap on the side that's already running changes nothing (it never pauses). The Live
+    /// Activity is synced before this returns, like `applyRemote`.
+    public func startRemote(side: Side) async {
+        let current = try? repository.activeSession()
+        let command: SessionCommand = current == nil ? .start(side) : .switchTo(side)
+        let applied = (try? perform(command))?.isNoOp == false
+        if !applied {
+            try? refresh()
+            enqueueEffects(activity: .sync(liveActivitySnapshot), reminders: false)
+        }
+        await waitForPendingEffects()
+    }
+
     // MARK: - Loading
 
     /// Re-reads the active and last completed sessions from the store. No side effects.

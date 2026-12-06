@@ -314,7 +314,7 @@ Small and medium, like Huckleberry's and Baby Tracker's widgets. Colors follow t
 - **After a feed:** the baby's photo (or initial) with the bee, the last feed's icon in its color at the top right, then "2 hr, 15 min ago" (ticking), "Last fed 9:42 PM" (start or end per "Count from") and the side times or bottle amount.
 - **During a feed:** the running side's badge and "Feeding on left" (or "Paused"), the feed's total ticking, "Started 9:42 PM".
 - **Before any feed:** the bee, "No feeds yet", "Tap to start one".
-- **Medium adds buttons:** Left and Right side by side (the suggested side filled with "Next"; during a feed, each side's time with the running one filled), Bottle underneath. Left or Right opens Newbee with that side timing; Bottle opens the Log Bottle sheet. A tap anywhere else opens Home, or the timer during a feed.
+- **Medium adds buttons that work without opening the app:** Left and Right side by side, Bottle underneath. With no feed open, the suggested side is filled with "Next", and Left or Right starts a feed on that side right there. During a feed each side shows its time, the running one filled with a small pause sign: tapping it pauses, tapping the other side switches (or resumes on it when paused), and End takes Bottle's place. Bottle opens the Log Bottle sheet in the app. A tap anywhere else opens Home, or the timer during a feed.
 
 ---
 

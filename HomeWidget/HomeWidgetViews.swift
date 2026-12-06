@@ -1,6 +1,7 @@
 // Compiled into both the app and the widget extension (like LiveActivityIntents/), so the app
 // can draw the exact widget for review screenshots (`LiveActivityReviewGallery`).
 
+import AppIntents
 import NewbeeKit
 import NewbeeShared
 import SwiftUI
@@ -10,7 +11,7 @@ import UIKit
 enum HomeWidgetSize {
     /// A glance: time since the last feed, or the running feed. Tapping opens the app.
     case small
-    /// The glance plus buttons: Left, Right and Bottle.
+    /// The glance plus buttons: Left, Right and Bottle (End during a feed).
     case medium
 }
 
@@ -27,8 +28,8 @@ enum HomeWidgetSize {
 /// ```
 ///
 /// Medium adds Left / Right (the suggested side filled, with "Next") and Bottle on the right.
-/// While a feed runs the glance shows the running side and the feed's total, ticking, and the
-/// side buttons show each side's time.
+/// They work without opening the app: Left or Right starts a feed; during one, the side buttons
+/// show each side's time, the running side pauses, the other switches, and End replaces Bottle.
 ///
 /// Colors follow the app: the theme's card and accent, in light or dark per the app's Appearance
 /// setting (`HomeWidgetSnapshot.appearance`; System follows the Home Screen).
@@ -245,12 +246,23 @@ struct HomeWidgetNoFeeds: View {
 
 // MARK: - Buttons
 
-/// The medium widget's buttons: Left and Right side by side, Bottle under them. Each opens the
-/// app (`NewbeeLink`): Left and Right start that side (or switch to it during a feed), Bottle
-/// opens the Log Bottle sheet.
+/// The medium widget's buttons: Left and Right side by side, and under them Bottle, or End
+/// during a feed. Left, Right and End work right on the Home Screen, like the app's timer
+/// (App Intents that run in the app's process, without opening it):
+///
+/// - no feed open: Left or Right starts one on that side (`StartFeedingIntent`);
+/// - during a feed: the running side pauses (`PauseFeedingIntent`), the other side switches to it,
+///   or resumes on it when paused (`StartFeedingIntent`); End ends the feed (`EndFeedingIntent`).
+///
+/// Bottle opens the app on the Log Bottle sheet (`NewbeeLink.logBottle`), which needs a form.
 struct HomeWidgetButtons: View {
     let snapshot: HomeWidgetSnapshot
     @Environment(\.activityPalette) private var palette
+
+    /// The open feed, or `nil` when none is.
+    private var openFeed: FeedingActivityAttributes.ContentState? {
+        snapshot.state.flatMap { $0.status == .ended ? nil : $0 }
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -258,43 +270,76 @@ struct HomeWidgetButtons: View {
                 sideButton(.left)
                 sideButton(.right)
             }
-            Link(destination: NewbeeLink.logBottle) {
-                HStack(spacing: 6) {
-                    FeedIcon(.bottle, fixedSize: 16)
-                    Text("Bottle")
-                        .font(.system(size: 15, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+            if let feed = openFeed, let sessionID = feed.sessionID {
+                Button(intent: EndFeedingIntent(sessionID: sessionID)) {
+                    wideLabel("End", symbol: "stop.fill", ink: palette.destructiveInk, fill: palette.destructiveInk.opacity(0.14))
                 }
-                .foregroundStyle(palette.bottleInk)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(palette.bottle.opacity(0.22)))
+                .buttonStyle(.plain)
+                .frame(height: 46)
+                .accessibilityLabel("End feeding")
+            } else {
+                Link(destination: NewbeeLink.logBottle) {
+                    HStack(spacing: 6) {
+                        FeedIcon(.bottle, fixedSize: 16)
+                        Text("Bottle")
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(palette.bottleInk)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(palette.bottle.opacity(0.22)))
+                }
+                .frame(height: 46)
+                .accessibilityLabel("Log a bottle")
             }
-            .frame(height: 46)
-            .accessibilityLabel("Log a bottle")
         }
     }
 
-    private func sideButton(_ side: Side) -> some View {
-        Link(destination: NewbeeLink.startFeed(on: side)) {
-            HomeWidgetSideButton(
-                side: side,
-                state: snapshot.state.flatMap { $0.status == .ended ? nil : $0 },
-                isSuggested: !snapshot.isFeedOpen && side == snapshot.suggestedSide
-            )
+    private func wideLabel(_ title: LocalizedStringKey, symbol: String, ink: Color, fill: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .bold))
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .accessibilityLabel(accessibilityLabel(side))
+        .foregroundStyle(ink)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(fill))
+    }
+
+    @ViewBuilder
+    private func sideButton(_ side: Side) -> some View {
+        let tile = HomeWidgetSideButton(
+            side: side,
+            state: openFeed,
+            isSuggested: openFeed == nil && side == snapshot.suggestedSide
+        )
+        if let feed = openFeed, feed.isRunning(side), let sessionID = feed.sessionID {
+            Button(intent: PauseFeedingIntent(sessionID: sessionID)) { tile }
+                .buttonStyle(.plain)
+                .accessibilityLabel(accessibilityLabel(side))
+        } else {
+            Button(intent: StartFeedingIntent(side: side)) { tile }
+                .buttonStyle(.plain)
+                .accessibilityLabel(accessibilityLabel(side))
+        }
     }
 
     private func accessibilityLabel(_ side: Side) -> String {
         let name = side == .left ? String(localized: "left") : String(localized: "right")
-        guard snapshot.isFeedOpen else { return String(localized: "Start feeding on \(name)") }
-        return String(localized: "Feed on \(name)")
+        guard let feed = openFeed else { return String(localized: "Start feeding on \(name)") }
+        if feed.isRunning(side) { return String(localized: "Pause feeding on \(name)") }
+        if feed.status == .paused { return String(localized: "Resume on \(name)") }
+        return String(localized: "Switch to \(name)")
     }
 }
 
 /// One side's button: its name, and "Next" on the suggested side, or that side's time during a
-/// feed. Filled for the suggested side, or the side that's running.
+/// feed. Filled for the suggested side, or the side that's running, which shows a small pause
+/// sign since a tap pauses it.
 struct HomeWidgetSideButton: View {
     let side: Side
     /// The open feed, or `nil` when none is.
@@ -302,8 +347,10 @@ struct HomeWidgetSideButton: View {
     let isSuggested: Bool
     @Environment(\.activityPalette) private var palette
 
+    private var isRunning: Bool { state?.isRunning(side) ?? false }
+
     private var filled: Bool {
-        if let state { return state.isRunning(side) }
+        if state != nil { return isRunning }
         return isSuggested
     }
 
@@ -331,6 +378,16 @@ struct HomeWidgetSideButton: View {
                 shape.fill(palette.sideFill(side).opacity(0.2))
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if isRunning {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(palette.onFill)
+                    .padding(7)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     @ViewBuilder

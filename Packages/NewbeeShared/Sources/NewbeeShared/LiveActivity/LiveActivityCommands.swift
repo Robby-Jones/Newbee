@@ -1,7 +1,7 @@
 import Foundation
 import NewbeeKit
 
-/// A command sent from a Lock Screen or Dynamic Island button.
+/// A command sent from a Lock Screen, Dynamic Island or Home Screen widget button.
 ///
 /// Commands carry a target state ("switch to right"), never a toggle, so replaying one is
 /// harmless (docs/TIMER_ENGINE.md §3).
@@ -23,6 +23,9 @@ public enum LiveActivityCommand: Hashable, Sendable {
 @MainActor
 public protocol LiveActivityCommandHandling: AnyObject {
     func handleLiveActivityCommand(_ command: LiveActivityCommand, sessionID: UUID) async
+    /// The Home Screen widget's Left or Right: start a feed on `side`, or switch to it (resume on
+    /// it when paused) if one is open. Never pauses. Syncs the Live Activity before returning.
+    func handleStartCommand(side: Side) async
 }
 
 /// Connects the App Intents behind Live Activity buttons to the app's session manager.
@@ -42,6 +45,14 @@ public enum LiveActivityIntentRouter {
 
     /// The registered handler, for wiring tests.
     public static var registeredHandler: (any LiveActivityCommandHandling)? { handler }
+
+    /// Forwards a widget's Left or Right. Returns `false` if no handler was registered.
+    @discardableResult
+    public static func routeStart(side: Side) async -> Bool {
+        guard let handler else { return false }
+        await handler.handleStartCommand(side: side)
+        return true
+    }
 
     /// Forwards the command. Returns `false` if no handler was registered (a wiring bug, which
     /// the app's tests guard against), so the intent can log it instead of crashing.

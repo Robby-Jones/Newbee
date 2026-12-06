@@ -56,6 +56,37 @@ struct HomeWidgetSyncTests {
         #expect(reloads.count == before)
     }
 
+    /// The medium widget's buttons, as the intents run them in the app's process.
+    @Test func widgetButtonsRunTheFeedWithoutTheApp() async throws {
+        let (dependencies, _, store, _) = makeApp()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let manager = dependencies.sessionManager
+
+        await manager.handleStartCommand(side: .right)
+        #expect(store.load()?.state?.status == .active)
+        #expect(store.load()?.state?.currentSide == .right)
+        #expect(client.activities.count == 1)
+        let id = try #require(store.load()?.state?.sessionID)
+
+        clock.advance(by: 5 * 60)
+        await manager.handleStartCommand(side: .left)
+        #expect(store.load()?.state?.currentSide == .left)
+        #expect(store.load()?.state?.sessionID == id)
+
+        clock.advance(by: 60)
+        await manager.handleLiveActivityCommand(.pause, sessionID: id)
+        #expect(store.load()?.state?.status == .paused)
+
+        await manager.handleStartCommand(side: .right)
+        #expect(store.load()?.state?.status == .active)
+        #expect(store.load()?.state?.currentSide == .right)
+
+        clock.advance(by: 60)
+        await manager.handleLiveActivityCommand(.end, sessionID: id)
+        #expect(store.load()?.state?.status == .ended)
+        #expect(manager.activeSession == nil)
+    }
+
     @Test func aNewerBottleBecomesTheLastFeed() async throws {
         let (dependencies, _, store, _) = makeApp()
         defer { try? FileManager.default.removeItem(at: directory) }

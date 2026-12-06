@@ -11,6 +11,10 @@ extension FeedingSessionManager: @retroactive LiveActivityCommandHandling {
     public func handleLiveActivityCommand(_ command: LiveActivityCommand, sessionID: UUID) async {
         await applyRemote(SessionCommand(command), sessionID: sessionID)
     }
+
+    public func handleStartCommand(side: Side) async {
+        await startRemote(side: side)
+    }
 }
 
 extension SessionCommand {

@@ -118,6 +118,29 @@ struct EndFeedingIntent: LiveActivityIntent {
     }
 }
 
+/// The Home Screen widget's Left or Right: starts a feed on that side without opening the app,
+/// or switches to it (resumes on it when paused) during a feed. Never pauses. A
+/// `LiveActivityIntent` so `perform()` runs in the app's process, where the session manager
+/// lives, and may start the Live Activity from the background.
+struct StartFeedingIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource { "Start Feeding" }
+    static var isDiscoverable: Bool { false }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
+
+    @Parameter(title: "Side") var side: IntentSide
+
+    init() {}
+
+    init(side: Side) {
+        self.side = IntentSide(side)
+    }
+
+    func perform() async throws -> some IntentResult {
+        await LiveActivityIntentRunner.runStart(side: side.side)
+        return .result()
+    }
+}
+
 enum LiveActivityIntentRunner {
     private static let logger = Logger(subsystem: "Newbee", category: "LiveActivityIntent")
 
@@ -132,6 +155,13 @@ enum LiveActivityIntentRunner {
         let handled = await LiveActivityIntentRouter.route(command, sessionID: id)
         if !handled {
             logger.fault("No LiveActivityCommandHandling registered; \(String(describing: command)) dropped")
+        }
+    }
+
+    @MainActor
+    static func runStart(side: Side) async {
+        if !(await LiveActivityIntentRouter.routeStart(side: side)) {
+            logger.fault("No LiveActivityCommandHandling registered; start dropped")
         }
     }
 }
