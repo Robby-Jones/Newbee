@@ -107,6 +107,32 @@ final class ReviewScreenshots: ScreenshotTestCase {
         }
     }
 
+    /// Discard top left on the timer and on the Feed saved summary, and its confirmation.
+    @MainActor
+    func testDiscardButtons() throws {
+        let app = launch()
+        let breastfeed = app.buttons["breastfeedButton"].firstMatch
+        XCTAssertTrue(breastfeed.waitForExistence(timeout: 15))
+        breastfeed.tap()
+        let startLeft = app.buttons["sideButton.left"].firstMatch
+        XCTAssertTrue(startLeft.waitForExistence(timeout: 10))
+        startLeft.tap()
+        settle()
+        capture("discard-timer")
+        app.buttons["timer.discard"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Discard feed"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("discard-timer-confirm")
+        app.buttons["Cancel"].firstMatch.tap()
+        let end = app.buttons["End feed"].firstMatch
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        end.tap()
+        XCTAssertTrue(app.buttons["summary.discard"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("discard-summary")
+        app.terminate()
+    }
+
     /// The pink theme: Settings → Appearance with the theme and icon pickers, then each tab in
     /// pink. The simulator's appearance (light or dark) comes from the workflow input.
     @MainActor
