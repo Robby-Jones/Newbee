@@ -490,6 +490,22 @@ struct FeedingSessionManagerTests {
         #expect(repository.sessions.count == 1)
     }
 
+    @Test func feedsWillSyncRunsBeforeTheSideEffectsAndWithoutWaiting() async throws {
+        let manager = makeManager()
+        let seen = SnapshotRecorder()
+        manager.feedsWillSync = { snapshot, _ in seen.snapshots.append(snapshot) }
+        await manager.startRemote(side: .left, waitForEffects: false)
+        // Reported as soon as it was saved, in order.
+        #expect(seen.snapshots.count == 1)
+        #expect(seen.snapshots.last??.openSegment?.side == .left)
+        let id = try #require(manager.activeSession?.id)
+        clock.advance(by: 60)
+        await manager.applyRemote(.end, sessionID: id, waitForEffects: false)
+        #expect(seen.snapshots.last??.status == .completed)
+        await manager.waitForPendingEffects()
+        #expect(activity.synced.last??.status == .completed)
+    }
+
     // MARK: Since last feed
 
     @Test func endingKeepsSyncingTheFinishedFeedForTheSinceLastFeedCount() async throws {
@@ -841,4 +857,9 @@ struct RecoveryCoordinatorTests {
         #expect(recovery.lastError != nil)
         #expect(try repository.openSessions().count == 2)
     }
+}
+
+@MainActor
+final class SnapshotRecorder {
+    var snapshots: [SessionSnapshot?] = []
 }

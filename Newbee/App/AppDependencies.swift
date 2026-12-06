@@ -222,6 +222,13 @@ final class AppDependencies {
             repository: repository, clock: clock, liveActivity: homeWidget ?? activity, reminders: reminders, bottles: bottleRepository
         )
         manager.startingSide = preferences.startingSide
+        // The widget redraws as soon as a change is saved, without waiting for the reminders
+        // and the Live Activity (a widget button's intent returns at that point).
+        if let widgetSync = homeWidget ?? (activity as? HomeWidgetSync) {
+            manager.feedsWillSync = { [weak widgetSync] snapshot, lastBottle in
+                widgetSync?.update(snapshot, lastBottle: lastBottle)
+            }
+        }
         recoveryPolicy = policy
         self.liveActivity = activity
         sessionManager = manager

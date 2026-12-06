@@ -58,6 +58,11 @@ public final class FeedingSessionManager {
     /// Read only for the Live Activity: a bottle can be the latest feed it counts from.
     @ObservationIgnored private let bottles: (any BottleRepository)?
     @ObservationIgnored private var effectsTail: Task<Void, Never>?
+    /// Called right away, in command order, with what the Live Activity is about to be synced
+    /// to: the open feed, or else the last finished breastfeed and the latest bottle. Unlike the
+    /// sync itself it doesn't wait for earlier side effects (reminders first, then the Live
+    /// Activity), so the Home Screen widget can redraw at once.
+    @ObservationIgnored public var feedsWillSync: (@MainActor (_ snapshot: SessionSnapshot?, _ lastBottle: BottleEntry?) -> Void)?
     /// Session ID → when the parent answered "Keep going" (consumed by `RecoveryCoordinator`).
     @ObservationIgnored var recoveryAcknowledgements: [UUID: Date] = [:]
 
@@ -267,7 +272,12 @@ public final class FeedingSessionManager {
     /// Runs a command that names the session it was rendered for. A stale `sessionID` (an old
     /// Live Activity) is ignored. In every case the Live Activity is synced with the stored
     /// state before this returns, so stale activities are corrected.
-    public func applyRemote(_ command: SessionCommand, sessionID: UUID) async {
+    ///
+    /// `waitForEffects: false` returns as soon as the change is saved (and `feedsWillSync` has
+    /// run), leaving the reminders and the Live Activity to finish behind it: the Home Screen
+    /// widget redraws only once its button's intent returns. The caller keeps the app running
+    /// until `waitForPendingEffects()` finishes.
+    public func applyRemote(_ command: SessionCommand, sessionID: UUID, waitForEffects: Bool = true) async {
         let current = try? repository.activeSession()
         var applied = false
         if let current, current.id == sessionID {
@@ -277,14 +287,17 @@ public final class FeedingSessionManager {
             try? refresh()
             enqueueEffects(activity: .sync(liveActivitySnapshot), reminders: false)
         }
-        await waitForPendingEffects()
+        if waitForEffects {
+            await waitForPendingEffects()
+        }
     }
 
     /// Feed on `side` from outside the app UI (the Home Screen widget's Left and Right): starts a
     /// feed when none is open, otherwise switches to that side, or resumes on it when paused. A
     /// tap on the side that's already running changes nothing (it never pauses). The Live
     /// Activity is synced before this returns, like `applyRemote`.
-    public func startRemote(side: Side) async {
+    /// `waitForEffects` as in `applyRemote`.
+    public func startRemote(side: Side, waitForEffects: Bool = true) async {
         let current = try? repository.activeSession()
         let command: SessionCommand = current == nil ? .start(side) : .switchTo(side)
         let applied = (try? perform(command))?.isNoOp == false
@@ -292,7 +305,9 @@ public final class FeedingSessionManager {
             try? refresh()
             enqueueEffects(activity: .sync(liveActivitySnapshot), reminders: false)
         }
-        await waitForPendingEffects()
+        if waitForEffects {
+            await waitForPendingEffects()
+        }
     }
 
     // MARK: - Loading
@@ -402,6 +417,9 @@ public final class FeedingSessionManager {
         var lastBottle: BottleEntry?
         if case .sync(let snapshot, _) = activity, (snapshot?.status ?? .completed) == .completed {
             lastBottle = latestBottle()
+        }
+        if case .sync(let snapshot, _) = activity {
+            feedsWillSync?(snapshot, lastBottle)
         }
         effectsTail = Task { @MainActor [liveActivity, reminders, lastBottle] in
             await previous?.value

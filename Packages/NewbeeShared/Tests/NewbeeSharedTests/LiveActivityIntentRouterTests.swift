@@ -6,12 +6,12 @@ import Testing
 @MainActor
 final class RecordingHandler: LiveActivityCommandHandling {
     var received: [(LiveActivityCommand, UUID)] = []
-    var started: [Side] = []
+    var widget: [WidgetFeedingCommand] = []
     func handleLiveActivityCommand(_ command: LiveActivityCommand, sessionID: UUID) async {
         received.append((command, sessionID))
     }
-    func handleStartCommand(side: Side) async {
-        started.append(side)
+    func handleWidgetCommand(_ command: WidgetFeedingCommand) async {
+        widget.append(command)
     }
 }
 
@@ -28,11 +28,12 @@ struct LiveActivityIntentRouterTests {
         #expect(handler.received.allSatisfy { $0.1 == sessionID })
     }
 
-    @Test func forwardsWidgetStartsToTheRegisteredHandler() async {
+    @Test func forwardsWidgetCommandsToTheRegisteredHandler() async {
         let handler = RecordingHandler()
         LiveActivityIntentRouter.register(handler)
-        #expect(await LiveActivityIntentRouter.routeStart(side: .right))
-        #expect(handler.started == [.right])
+        #expect(await LiveActivityIntentRouter.routeWidget(.feed(.right)))
+        #expect(await LiveActivityIntentRouter.routeWidget(.end(sessionID: sessionID)))
+        #expect(handler.widget == [.feed(.right), .end(sessionID: sessionID)])
         #expect(handler.received.isEmpty)
     }
 
@@ -44,6 +45,6 @@ struct LiveActivityIntentRouterTests {
         // The router holds the handler weakly; the app keeps the manager alive.
         #expect(!LiveActivityIntentRouter.isRegistered)
         #expect(await LiveActivityIntentRouter.route(.pause, sessionID: sessionID) == false)
-        #expect(await LiveActivityIntentRouter.routeStart(side: .left) == false)
+        #expect(await LiveActivityIntentRouter.routeWidget(.feed(.left)) == false)
     }
 }

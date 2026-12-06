@@ -23,9 +23,21 @@ public enum LiveActivityCommand: Hashable, Sendable {
 @MainActor
 public protocol LiveActivityCommandHandling: AnyObject {
     func handleLiveActivityCommand(_ command: LiveActivityCommand, sessionID: UUID) async
-    /// The Home Screen widget's Left or Right: start a feed on `side`, or switch to it (resume on
-    /// it when paused) if one is open. Never pauses. Syncs the Live Activity before returning.
-    func handleStartCommand(side: Side) async
+    /// A Home Screen widget button. Returns as soon as the change is saved and the widget's
+    /// summary is written, so the widget redraws without waiting for the Live Activity and
+    /// reminders, which finish in the background.
+    func handleWidgetCommand(_ command: WidgetFeedingCommand) async
+}
+
+/// A command from a Home Screen widget button.
+public enum WidgetFeedingCommand: Hashable, Sendable {
+    /// Left or Right: start a feed on that side, or switch to it (resume on it when paused) if
+    /// one is open. Never pauses.
+    case feed(Side)
+    /// The running side, during feed `sessionID`.
+    case pause(sessionID: UUID)
+    /// End, during feed `sessionID`.
+    case end(sessionID: UUID)
 }
 
 /// Connects the App Intents behind Live Activity buttons to the app's session manager.
@@ -46,11 +58,11 @@ public enum LiveActivityIntentRouter {
     /// The registered handler, for wiring tests.
     public static var registeredHandler: (any LiveActivityCommandHandling)? { handler }
 
-    /// Forwards a widget's Left or Right. Returns `false` if no handler was registered.
+    /// Forwards a widget button's command. Returns `false` if no handler was registered.
     @discardableResult
-    public static func routeStart(side: Side) async -> Bool {
+    public static func routeWidget(_ command: WidgetFeedingCommand) async -> Bool {
         guard let handler else { return false }
-        await handler.handleStartCommand(side: side)
+        await handler.handleWidgetCommand(command)
         return true
     }
 

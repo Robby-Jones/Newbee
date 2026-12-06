@@ -47,6 +47,10 @@ struct HomeWidgetContent: View {
             HStack(spacing: 14) {
                 HomeWidgetGlance(snapshot: snapshot, photo: photo)
                     .frame(maxWidth: .infinity)
+                    // Shimmers from the moment a button is tapped until the widget redraws with
+                    // the change, so the tap shows at once. Only here, never on the buttons:
+                    // on the Live Activity's buttons it made taps open the app (PR #8).
+                    .invalidatableContent()
                 HomeWidgetButtons(snapshot: snapshot)
                     .frame(width: 148)
             }
@@ -248,11 +252,11 @@ struct HomeWidgetNoFeeds: View {
 
 /// The medium widget's buttons: Left and Right side by side, and under them Bottle, or End
 /// during a feed. Left, Right and End work right on the Home Screen, like the app's timer
-/// (App Intents that run in the app's process, without opening it):
+/// (`WidgetFeedingIntent`, which runs in the app's process without opening it):
 ///
-/// - no feed open: Left or Right starts one on that side (`StartFeedingIntent`);
-/// - during a feed: the running side pauses (`PauseFeedingIntent`), the other side switches to it,
-///   or resumes on it when paused (`StartFeedingIntent`); End ends the feed (`EndFeedingIntent`).
+/// - no feed open: Left or Right starts one on that side;
+/// - during a feed: the running side pauses, the other side switches to it, or resumes on it
+///   when paused; End ends the feed.
 ///
 /// Bottle opens the app on the Log Bottle sheet (`NewbeeLink.logBottle`), which needs a form.
 struct HomeWidgetButtons: View {
@@ -271,7 +275,7 @@ struct HomeWidgetButtons: View {
                 sideButton(.right)
             }
             if let feed = openFeed, let sessionID = feed.sessionID {
-                Button(intent: EndFeedingIntent(sessionID: sessionID)) {
+                Button(intent: WidgetFeedingIntent(.end, sessionID: sessionID)) {
                     wideLabel("End", symbol: "stop.fill", ink: palette.destructiveInk, fill: palette.destructiveInk.opacity(0.14))
                 }
                 .buttonStyle(.plain)
@@ -318,11 +322,11 @@ struct HomeWidgetButtons: View {
             isSuggested: openFeed == nil && side == snapshot.suggestedSide
         )
         if let feed = openFeed, feed.isRunning(side), let sessionID = feed.sessionID {
-            Button(intent: PauseFeedingIntent(sessionID: sessionID)) { tile }
+            Button(intent: WidgetFeedingIntent(.pause, sessionID: sessionID)) { tile }
                 .buttonStyle(.plain)
                 .accessibilityLabel(accessibilityLabel(side))
         } else {
-            Button(intent: StartFeedingIntent(side: side)) { tile }
+            Button(intent: WidgetFeedingIntent(feedOn: side)) { tile }
                 .buttonStyle(.plain)
                 .accessibilityLabel(accessibilityLabel(side))
         }

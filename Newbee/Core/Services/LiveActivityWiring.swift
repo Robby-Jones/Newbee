@@ -1,6 +1,7 @@
 import Foundation
 import NewbeeKit
 import NewbeeShared
+import UIKit
 
 // Integration of the session engine and the Live Activity (docs/LIVE_ACTIVITIES.md §8).
 
@@ -12,8 +13,25 @@ extension FeedingSessionManager: @retroactive LiveActivityCommandHandling {
         await applyRemote(SessionCommand(command), sessionID: sessionID)
     }
 
-    public func handleStartCommand(side: Side) async {
-        await startRemote(side: side)
+    /// Returns once the change is saved and the widget's summary written (`feedsWillSync`), so
+    /// WidgetKit can redraw the widget right away. The reminders and the Live Activity finish
+    /// behind it, with background time asked of iOS so it doesn't suspend the app first.
+    public func handleWidgetCommand(_ command: WidgetFeedingCommand) async {
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Newbee widget button")
+        switch command {
+        case .feed(let side):
+            await startRemote(side: side, waitForEffects: false)
+        case .pause(let sessionID):
+            await applyRemote(.pause, sessionID: sessionID, waitForEffects: false)
+        case .end(let sessionID):
+            await applyRemote(.end, sessionID: sessionID, waitForEffects: false)
+        }
+        Task { @MainActor in
+            await self.waitForPendingEffects()
+            if task != .invalid {
+                UIApplication.shared.endBackgroundTask(task)
+            }
+        }
     }
 }
 

@@ -56,35 +56,51 @@ struct HomeWidgetSyncTests {
         #expect(reloads.count == before)
     }
 
-    /// The medium widget's buttons, as the intents run them in the app's process.
+    /// The medium widget's buttons, as the intent runs them in the app's process. Each returns
+    /// with the widget's summary already written, before the Live Activity is done.
     @Test func widgetButtonsRunTheFeedWithoutTheApp() async throws {
         let (dependencies, _, store, _) = makeApp()
         defer { try? FileManager.default.removeItem(at: directory) }
         let manager = dependencies.sessionManager
 
-        await manager.handleStartCommand(side: .right)
+        await manager.handleWidgetCommand(.feed(.right))
         #expect(store.load()?.state?.status == .active)
         #expect(store.load()?.state?.currentSide == .right)
+        await manager.waitForPendingEffects()
         #expect(client.activities.count == 1)
         let id = try #require(store.load()?.state?.sessionID)
 
         clock.advance(by: 5 * 60)
-        await manager.handleStartCommand(side: .left)
+        await manager.handleWidgetCommand(.feed(.left))
         #expect(store.load()?.state?.currentSide == .left)
         #expect(store.load()?.state?.sessionID == id)
 
         clock.advance(by: 60)
-        await manager.handleLiveActivityCommand(.pause, sessionID: id)
+        await manager.handleWidgetCommand(.pause(sessionID: id))
         #expect(store.load()?.state?.status == .paused)
 
-        await manager.handleStartCommand(side: .right)
+        await manager.handleWidgetCommand(.feed(.right))
         #expect(store.load()?.state?.status == .active)
         #expect(store.load()?.state?.currentSide == .right)
 
         clock.advance(by: 60)
-        await manager.handleLiveActivityCommand(.end, sessionID: id)
+        await manager.handleWidgetCommand(.end(sessionID: id))
         #expect(store.load()?.state?.status == .ended)
         #expect(manager.activeSession == nil)
+        await manager.waitForPendingEffects()
+        #expect(client.activities.last?.state.status == .ended)
+    }
+
+    /// A stale button (a feed that already ended) changes nothing.
+    @Test func aStaleEndFromTheWidgetIsIgnored() async throws {
+        let (dependencies, _, store, _) = makeApp()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let manager = dependencies.sessionManager
+        await manager.handleWidgetCommand(.feed(.left))
+        await manager.handleWidgetCommand(.end(sessionID: UUID()))
+        #expect(manager.activeSession?.status == .active)
+        #expect(store.load()?.state?.status == .active)
+        await manager.waitForPendingEffects()
     }
 
     @Test func aNewerBottleBecomesTheLastFeed() async throws {
