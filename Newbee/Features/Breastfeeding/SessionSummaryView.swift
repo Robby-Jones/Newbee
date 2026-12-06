@@ -4,20 +4,29 @@ import SwiftUI
 
 /// Shown in the timer cover right after a feed ends: "21 min · L 12 · R 9" (docs/UX_SPEC.md §3.3),
 /// with room to add a note while the feed is fresh in mind. Undo, below Done, takes the parent
-/// back to the timer with both sides paused, for an End tapped by mistake or too early.
+/// back to the timer with both sides paused, for an End tapped by mistake or too early. Discard,
+/// top left, throws the feed away after a confirmation (a feed timed by mistake).
 struct SessionSummaryView: View {
     let session: SessionSnapshot
     /// Called with the note as typed when the parent taps Done.
     let onDone: (String) -> Void
     /// Called with the note as typed when the parent taps Undo.
     let onUndo: (String) -> Void
+    /// Called once the parent confirms Discard: the feed that was just saved is thrown away.
+    let onDiscard: () -> Void
 
     @State private var note: String
 
-    init(session: SessionSnapshot, onDone: @escaping (String) -> Void, onUndo: @escaping (String) -> Void) {
+    init(
+        session: SessionSnapshot,
+        onDone: @escaping (String) -> Void,
+        onUndo: @escaping (String) -> Void,
+        onDiscard: @escaping () -> Void = {}
+    ) {
         self.session = session
         self.onDone = onDone
         self.onUndo = onUndo
+        self.onDiscard = onDiscard
         _note = State(initialValue: session.notes)
     }
 
@@ -28,6 +37,12 @@ struct SessionSummaryView: View {
         let total = session.feedingDuration(at: end)
 
         VStack(spacing: NBSpacing.l) {
+            // Discard top left, as on the timer.
+            HStack {
+                DiscardFeedButton(identifier: "summary.discard", action: onDiscard)
+                Spacer()
+            }
+            .padding(.bottom, -NBSpacing.l)
             ScrollView {
                 VStack(spacing: NBSpacing.xl) {
                     VStack(spacing: NBSpacing.s) {
@@ -120,4 +135,34 @@ struct SessionSummaryView: View {
         onUndo: { _ in }
     )
     .background(NBColor.canvas)
+}
+
+/// "Discard", top left on the timer and on the Feed saved summary: one tap asks "Discard this
+/// feed?", and Discard feed throws it away. An undo toast follows.
+struct DiscardFeedButton: View {
+    let identifier: String
+    let action: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        Button {
+            confirming = true
+        } label: {
+            Label("Discard", systemImage: "trash")
+                .font(.body.weight(.semibold))
+                .frame(minHeight: NBLayout.minHitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .tint(NBColor.destructive)
+        .accessibilityHint("Throws this feed away. Asks first.")
+        .accessibilityIdentifier(identifier)
+        .confirmationDialog("Discard this feed?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Discard feed", role: .destructive, action: action)
+                .accessibilityIdentifier("\(identifier).confirm")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It won't be saved. You can undo right after.")
+        }
+    }
 }
