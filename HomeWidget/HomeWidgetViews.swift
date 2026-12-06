@@ -259,9 +259,15 @@ struct HomeWidgetNoFeeds: View {
 ///   when paused; End ends the feed.
 ///
 /// Bottle opens the app on the Log Bottle sheet (`NewbeeLink.logBottle`), which needs a form.
+///
+/// Left, Right and End are toggles: iOS redraws the widget only after the intent returns, and
+/// waking the app for it can take a few seconds, but a toggle's new look shows the moment it's
+/// tapped (Apple's "Adding interactivity to widgets and Live Activities").
 struct HomeWidgetButtons: View {
     let snapshot: HomeWidgetSnapshot
     @Environment(\.activityPalette) private var palette
+    /// Review gallery only: draws one control as it looks right after a tap.
+    @Environment(\.homeWidgetTapPreview) private var preview
 
     /// The open feed, or `nil` when none is.
     private var openFeed: FeedingActivityAttributes.ContentState? {
@@ -275,10 +281,12 @@ struct HomeWidgetButtons: View {
                 sideButton(.right)
             }
             if let feed = openFeed, let sessionID = feed.sessionID {
-                Button(intent: WidgetFeedingIntent(.end, sessionID: sessionID)) {
-                    wideLabel("End", symbol: "stop.fill", ink: palette.destructiveInk, fill: palette.destructiveInk.opacity(0.14))
+                // A toggle, not a button: iOS flips a toggle's look the moment it's tapped, while
+                // the widget only redraws once the app has been woken to end the feed.
+                Toggle(isOn: preview == .end, intent: WidgetFeedingIntent(.end, sessionID: sessionID)) {
+                    Text("End feeding")
                 }
-                .buttonStyle(.plain)
+                .toggleStyle(HomeWidgetEndToggleStyle())
                 .frame(height: 46)
                 .accessibilityLabel("End feeding")
             } else {
@@ -300,20 +308,6 @@ struct HomeWidgetButtons: View {
         }
     }
 
-    private func wideLabel(_ title: LocalizedStringKey, symbol: String, ink: Color, fill: Color) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .bold))
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .foregroundStyle(ink)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(fill))
-    }
-
     @ViewBuilder
     private func sideButton(_ side: Side) -> some View {
         let tile = HomeWidgetSideButton(
@@ -321,13 +315,18 @@ struct HomeWidgetButtons: View {
             state: openFeed,
             isSuggested: openFeed == nil && side == snapshot.suggestedSide
         )
-        if let feed = openFeed, feed.isRunning(side), let sessionID = feed.sessionID {
-            Button(intent: WidgetFeedingIntent(.pause, sessionID: sessionID)) { tile }
-                .buttonStyle(.plain)
+        // Toggles, not buttons: iOS flips a toggle's look the moment it's tapped (on = feeding on
+        // this side), while the widget only redraws once the app has been woken to save the
+        // change, which can take a few seconds.
+        let isRunning = openFeed?.isRunning(side) ?? false
+        let isOn = preview == .side(side) ? !isRunning : isRunning
+        if let feed = openFeed, isRunning, let sessionID = feed.sessionID {
+            Toggle(isOn: isOn, intent: WidgetFeedingIntent(.pause, sessionID: sessionID)) { Text(accessibilityLabel(side)) }
+                .toggleStyle(HomeWidgetSideToggleStyle(tile: tile))
                 .accessibilityLabel(accessibilityLabel(side))
         } else {
-            Button(intent: WidgetFeedingIntent(feedOn: side)) { tile }
-                .buttonStyle(.plain)
+            Toggle(isOn: isOn, intent: WidgetFeedingIntent(feedOn: side)) { Text(accessibilityLabel(side)) }
+                .toggleStyle(HomeWidgetSideToggleStyle(tile: tile))
                 .accessibilityLabel(accessibilityLabel(side))
         }
     }
@@ -349,12 +348,17 @@ struct HomeWidgetSideButton: View {
     /// The open feed, or `nil` when none is.
     let state: FeedingActivityAttributes.ContentState?
     let isSuggested: Bool
+    /// The toggle's state, which iOS flips the moment the tile is tapped; `nil` draws `state`.
+    var isOn: Bool?
     @Environment(\.activityPalette) private var palette
 
-    private var isRunning: Bool { state?.isRunning(side) ?? false }
+    /// Feeding on this side, as last saved.
+    private var isSavedRunning: Bool { state?.isRunning(side) ?? false }
+    /// Feeding on this side, as drawn: right after a tap, before the app has saved it.
+    private var isRunning: Bool { isOn ?? isSavedRunning }
 
     private var filled: Bool {
-        if state != nil { return isRunning }
+        if state != nil || isRunning { return isRunning }
         return isSuggested
     }
 
@@ -396,7 +400,10 @@ struct HomeWidgetSideButton: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let state {
+        if isRunning != isSavedRunning {
+            // Just tapped: the time shows once the app has saved the change.
+            isRunning ? Text("Feeding") : Text("Paused")
+        } else if let state {
             if state.isRunning(side), let start = state.runningSideTimerStart {
                 Text(timerInterval: start...Date.distantFuture, countsDown: false)
             } else {
@@ -408,6 +415,60 @@ struct HomeWidgetSideButton: View {
             Text("Start")
         }
     }
+}
+
+/// Draws a side tile for the toggle's state, so the tap shows at once. No tap handling here: in a
+/// widget the whole toggle is the control and runs its intent.
+struct HomeWidgetSideToggleStyle: ToggleStyle {
+    let tile: HomeWidgetSideButton
+
+    func makeBody(configuration: Configuration) -> some View {
+        var tile = tile
+        tile.isOn = configuration.isOn
+        return tile
+    }
+}
+
+/// End during a feed: off it reads End; on, right after the tap, it reads Saved while the app
+/// ends the feed.
+struct HomeWidgetEndToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HomeWidgetEndLabel(isEnded: configuration.isOn)
+    }
+}
+
+struct HomeWidgetEndLabel: View {
+    let isEnded: Bool
+    @Environment(\.activityPalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: isEnded ? "checkmark" : "stop.fill")
+                .font(.system(size: 12, weight: .bold))
+            if isEnded {
+                Text("Saved")
+            } else {
+                Text("End")
+            }
+        }
+        .font(.system(size: 15, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .foregroundStyle(palette.destructiveInk)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(palette.destructiveInk.opacity(0.14)))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// Which widget control the review gallery draws as just tapped.
+enum HomeWidgetTapPreview: Equatable {
+    case side(Side)
+    case end
+}
+
+extension EnvironmentValues {
+    @Entry var homeWidgetTapPreview: HomeWidgetTapPreview?
 }
 
 // MARK: - Whole widget

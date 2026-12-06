@@ -13,11 +13,12 @@ import UIKit
 /// theme's blush card, `lockScreenThemes`, one card in each other color theme, `lightCards` /
 /// `darkCards`, every Live Activity color from Settings, `island`, or `carPlay`, the small layout
 /// CarPlay and Apple Watch show). The Home Screen widget too: `homeWidgetLight`,
-/// `homeWidgetDark` (small and medium in each state) and `homeWidgetThemes`.
+/// `homeWidgetDark` (small and medium in each state), `homeWidgetThemes` and `homeWidgetTaps`
+/// (each button as it looks right after a tap).
 struct LiveActivityReviewGallery: View {
     enum Page: String {
         case lockScreen, lockScreenPink, lockScreenThemes, lightCards, darkCards, island, carPlay
-        case homeWidgetLight, homeWidgetDark, homeWidgetThemes
+        case homeWidgetLight, homeWidgetDark, homeWidgetThemes, homeWidgetTaps
     }
 
     static var requestedPage: Page? {
@@ -46,6 +47,7 @@ struct LiveActivityReviewGallery: View {
             case .homeWidgetLight: homeWidgets(.light)
             case .homeWidgetDark: homeWidgets(.dark)
             case .homeWidgetThemes: homeWidgetThemes
+            case .homeWidgetTaps: homeWidgetTaps
             }
         }
         .environment(\.colorScheme, .dark)
@@ -244,6 +246,24 @@ struct LiveActivityReviewGallery: View {
                 homeWidget(themed(WidgetSample.running, .lavender), .small, scheme: .dark)
                 homeWidget(themed(WidgetSample.ended, .peach), .small, scheme: .light, photo: Sample.all[0].photo)
             }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 60)
+        .accessibilityIdentifier("liveActivityReview.homeWidget")
+    }
+
+    /// The medium widget right after each tap, before the app has saved it: Left with no feed
+    /// open, Right while left runs (switch), Left while it runs (pause), and End.
+    private var homeWidgetTaps: some View {
+        VStack(spacing: 14) {
+            homeWidget(WidgetSample.ended, .medium, scheme: .light, photo: Sample.all[0].photo)
+                .environment(\.homeWidgetTapPreview, .side(.left))
+            homeWidget(WidgetSample.running, .medium, scheme: .light)
+                .environment(\.homeWidgetTapPreview, .side(.right))
+            homeWidget(WidgetSample.running, .medium, scheme: .dark)
+                .environment(\.homeWidgetTapPreview, .side(.left))
+            homeWidget(WidgetSample.running, .medium, scheme: .dark)
+                .environment(\.homeWidgetTapPreview, .end)
             Spacer(minLength: 0)
         }
         .padding(.top, 60)

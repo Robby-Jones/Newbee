@@ -97,7 +97,7 @@ final class ReviewScreenshots: ScreenshotTestCase {
     /// (`LiveActivityReviewGallery`): every state in light, then dark, then other color themes.
     @MainActor
     func testHomeScreenWidget() throws {
-        for page in ["homeWidgetLight", "homeWidgetDark", "homeWidgetThemes"] {
+        for page in ["homeWidgetLight", "homeWidgetDark", "homeWidgetThemes", "homeWidgetTaps"] {
             let app = launch(["-liveActivityReview", page])
             let widgets = app.descendants(matching: .any)["liveActivityReview.homeWidget"].firstMatch
             XCTAssertTrue(widgets.waitForExistence(timeout: 15))
