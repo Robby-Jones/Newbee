@@ -138,10 +138,44 @@ public struct FeedingActivityAttributes: Codable, Hashable, Sendable {
     }
 }
 
-/// Links into the app from the Live Activity.
+/// Links into the app from the Live Activity and the Home Screen widget.
 public enum NewbeeLink {
     /// Opens the app on Home.
     public static let home = URL(string: "newbee://home")!
+    /// Opens the app on the feeding timer (the widget while a feed is running).
+    public static let timer = URL(string: "newbee://timer")!
+    /// Opens the app on the Log Bottle sheet (the widget's Bottle button).
+    public static let logBottle = URL(string: "newbee://bottle")!
+
+    /// Opens the app with a breastfeed timing on `side` (the widget's Left and Right buttons).
+    /// During a feed it switches to that side, or just shows the timer if it's already running.
+    public static func startFeed(on side: Side) -> URL {
+        URL(string: "newbee://start?side=\(side.rawValue)")!
+    }
+
+    /// Where a link leads.
+    public enum Destination: Hashable, Sendable {
+        case home
+        case timer
+        case logBottle
+        case startFeed(Side)
+    }
+
+    /// The destination of a `newbee://` link, or `nil` for any other URL.
+    public static func destination(of url: URL) -> Destination? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "newbee" else { return nil }
+        switch components.host {
+        case "home": return .home
+        case "timer": return .timer
+        case "bottle": return .logBottle
+        case "start":
+            let value = components.queryItems?.first(where: { $0.name == "side" })?.value
+            guard let value, let side = Side(rawValue: value) else { return .timer }
+            return .startFeed(side)
+        default: return nil
+        }
+    }
 }
 
 #if canImport(ActivityKit)

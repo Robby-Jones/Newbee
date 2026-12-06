@@ -309,6 +309,13 @@ Format details: Huckleberry gives minutes per side but not the order, so feeds t
 ### 3.11 Recovery sheet
 See `TIMER_ENGINE.md` §5.
 
+### 3.12 Home Screen widget
+Small and medium, like Huckleberry's and Baby Tracker's widgets. Colors follow the app: the theme's card and accent, in light or dark per Settings → Appearance (System follows the Home Screen).
+- **After a feed:** the baby's photo (or initial) with the bee, the last feed's icon in its color at the top right, then "2 hr, 15 min ago" (ticking), "Last fed 9:42 PM" (start or end per "Count from") and the side times or bottle amount.
+- **During a feed:** the running side's badge and "Feeding on left" (or "Paused"), the feed's total ticking, "Started 9:42 PM".
+- **Before any feed:** the bee, "No feeds yet", "Tap to start one".
+- **Medium adds buttons:** Left and Right side by side (the suggested side filled with "Next"; during a feed, each side's time with the running one filled), Bottle underneath. Left or Right opens Newbee with that side timing; Bottle opens the Log Bottle sheet. A tap anywhere else opens Home, or the timer during a feed.
+
 ---
 
 ## 4. Key user flows (tap counts)

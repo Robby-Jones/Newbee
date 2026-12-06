@@ -12,9 +12,13 @@ import UIKit
 /// UI tests only: `-uiTesting -liveActivityReview lockScreen` (or `lockScreenPink`, the pink
 /// theme's blush card, `lockScreenThemes`, one card in each other color theme, `lightCards` /
 /// `darkCards`, every Live Activity color from Settings, `island`, or `carPlay`, the small layout
-/// CarPlay and Apple Watch show).
+/// CarPlay and Apple Watch show). The Home Screen widget too: `homeWidgetLight`,
+/// `homeWidgetDark` (small and medium in each state) and `homeWidgetThemes`.
 struct LiveActivityReviewGallery: View {
-    enum Page: String { case lockScreen, lockScreenPink, lockScreenThemes, lightCards, darkCards, island, carPlay }
+    enum Page: String {
+        case lockScreen, lockScreenPink, lockScreenThemes, lightCards, darkCards, island, carPlay
+        case homeWidgetLight, homeWidgetDark, homeWidgetThemes
+    }
 
     static var requestedPage: Page? {
         guard AppConfiguration.isUITesting,
@@ -39,6 +43,9 @@ struct LiveActivityReviewGallery: View {
             case .darkCards: cards(LiveActivityColor.darkCards)
             case .island: island
             case .carPlay: carPlay
+            case .homeWidgetLight: homeWidgets(.light)
+            case .homeWidgetDark: homeWidgets(.dark)
+            case .homeWidgetThemes: homeWidgetThemes
             }
         }
         .environment(\.colorScheme, .dark)
@@ -200,6 +207,64 @@ struct LiveActivityReviewGallery: View {
         .environment(\.colorScheme, .dark)
     }
 
+    // MARK: - Home Screen widget
+
+    /// Every state in one appearance, at an iPhone 16 Pro's widget sizes: since the last feed
+    /// (photo, then a bottle with no photo), a feed running, and before any feed. Paused is on
+    /// the themes page.
+    private func homeWidgets(_ scheme: ColorScheme) -> some View {
+        let ended = WidgetSample.ended
+        let bottle = WidgetSample.bottle
+        let running = WidgetSample.running
+        return VStack(spacing: 14) {
+            HStack(spacing: 24) {
+                homeWidget(ended, .small, scheme: scheme, photo: Sample.all[0].photo)
+                homeWidget(running, .small, scheme: scheme)
+            }
+            homeWidget(ended, .medium, scheme: scheme, photo: Sample.all[0].photo)
+            homeWidget(running, .medium, scheme: scheme)
+            HStack(spacing: 24) {
+                homeWidget(bottle, .small, scheme: scheme)
+                homeWidget(HomeWidgetSnapshot(state: nil), .small, scheme: scheme)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 60)
+        .accessibilityIdentifier("liveActivityReview.homeWidget")
+    }
+
+    /// The medium widget in other color themes, light and dark in turn, with a paused feed and
+    /// the small one in Peach.
+    private var homeWidgetThemes: some View {
+        VStack(spacing: 14) {
+            homeWidget(themed(WidgetSample.ended, .pink), .medium, scheme: .light, photo: Sample.all[0].photo)
+            homeWidget(themed(WidgetSample.paused, .sage), .medium, scheme: .dark)
+            homeWidget(themed(WidgetSample.bottle, .ocean), .medium, scheme: .light)
+            HStack(spacing: 24) {
+                homeWidget(themed(WidgetSample.running, .lavender), .small, scheme: .dark)
+                homeWidget(themed(WidgetSample.ended, .peach), .small, scheme: .light, photo: Sample.all[0].photo)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 60)
+        .accessibilityIdentifier("liveActivityReview.homeWidget")
+    }
+
+    private func themed(_ snapshot: HomeWidgetSnapshot, _ theme: NBTheme) -> HomeWidgetSnapshot {
+        var snapshot = snapshot
+        snapshot.theme = theme
+        return snapshot
+    }
+
+    private func homeWidget(_ snapshot: HomeWidgetSnapshot, _ size: HomeWidgetSize, scheme: ColorScheme, photo: UIImage? = nil) -> some View {
+        let root = HomeWidgetRoot(snapshot: snapshot, size: size, photo: photo, systemColorScheme: scheme)
+        return root
+            .padding(16)
+            .frame(width: size == .small ? 170 : 364, height: 170)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(root.palette.background))
+            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+    }
+
     private func darkCaption(_ text: String) -> some View {
         Text(verbatim: text)
             .font(.caption.weight(.semibold))
@@ -270,6 +335,14 @@ private struct Sample: Identifiable {
         return LiveActivityAvatar.squareThumbnail(of: image)
     }()
 }
+/// Home Screen widget samples, in the standard theme with the System appearance.
+private enum WidgetSample {
+    static let ended = HomeWidgetSnapshot(state: Sample.all[1].state, suggestedSide: .left, babyName: "Millie")
+    static let bottle = HomeWidgetSnapshot(state: Sample.all[2].state, suggestedSide: .right, babyName: "Ella")
+    static let running = HomeWidgetSnapshot(state: SmallSample.all[0].state, suggestedSide: .right, babyName: "Millie")
+    static let paused = HomeWidgetSnapshot(state: SmallSample.all[1].state, suggestedSide: .left, babyName: "Millie")
+}
+
 /// Samples for the small layout: a feed running, paused and left running too long, then three
 /// since-last-feed ones.
 private struct SmallSample: Identifiable {

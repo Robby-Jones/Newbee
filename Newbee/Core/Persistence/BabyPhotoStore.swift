@@ -1,7 +1,9 @@
 import Foundation
+import NewbeeShared
 import Observation
 import SwiftData
 import UIKit
+import WidgetKit
 
 /// The baby's profile photo, chosen in Settings and shown at the top of Home.
 ///
@@ -97,10 +99,12 @@ final class BabyPhotoStore {
     }
 
     /// Keeps the Live Activity's copy in step with `image`. It shows from the activity's next
-    /// update (the next feed, or Settings' Refresh Live Activity).
+    /// update (the next feed, or Settings' Refresh Live Activity), and on the Home Screen widget
+    /// right away (it reads the same copy).
     private func updateLiveActivityAvatar() {
         guard let liveActivityAvatarURL else { return }
         LiveActivityAvatar.save(image, to: liveActivityAvatarURL)
+        WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshot.widgetKind)
     }
 
     /// Moves a photo saved by a build before schema V3 into the store, unless the baby already

@@ -93,6 +93,20 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.terminate()
     }
 
+    /// The Home Screen widget, small and medium, drawn in the app on a mock Home Screen
+    /// (`LiveActivityReviewGallery`): every state in light, then dark, then other color themes.
+    @MainActor
+    func testHomeScreenWidget() throws {
+        for page in ["homeWidgetLight", "homeWidgetDark", "homeWidgetThemes"] {
+            let app = launch(["-liveActivityReview", page])
+            let widgets = app.descendants(matching: .any)["liveActivityReview.homeWidget"].firstMatch
+            XCTAssertTrue(widgets.waitForExistence(timeout: 15))
+            settle()
+            capture("home-widget-\(page.dropFirst("homeWidget".count).lowercased())")
+            app.terminate()
+        }
+    }
+
     /// The pink theme: Settings → Appearance with the theme and icon pickers, then each tab in
     /// pink. The simulator's appearance (light or dark) comes from the workflow input.
     @MainActor
