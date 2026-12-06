@@ -123,7 +123,16 @@ final class ReviewScreenshots: ScreenshotTestCase {
         XCTAssertTrue(app.buttons["Discard feed"].firstMatch.waitForExistence(timeout: 5))
         settle()
         capture("discard-timer-confirm")
-        app.buttons["Cancel"].firstMatch.tap()
+        // On iPhone the dialog can show as a popover with no Cancel button: a tap outside
+        // dismisses it.
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists {
+            cancel.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        }
+        let confirm = app.buttons["Discard feed"].firstMatch
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
         let end = app.buttons["End feed"].firstMatch
         XCTAssertTrue(end.waitForExistence(timeout: 5))
         end.tap()
