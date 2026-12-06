@@ -99,11 +99,6 @@ extension ActivityPalette {
             destructiveInk: pick(0xAE2F4B, 0xE88092)
         )
     }
-
-    /// `NBColor.bottleBreastMilkInk`, for the Bottle button's label.
-    var bottleInk: Color {
-        colorScheme == .dark ? bottle : Color(rgb: 0xA9522A)
-    }
 }
 
 // MARK: - Glance

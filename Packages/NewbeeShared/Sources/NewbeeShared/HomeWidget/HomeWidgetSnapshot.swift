@@ -19,8 +19,6 @@ public struct HomeWidgetSnapshot: Codable, Hashable, Sendable {
     /// The running or paused feed, or else the latest finished feed (breast or bottle) to count
     /// from. `nil` before any feed is logged.
     public var state: FeedingActivityAttributes.ContentState?
-    /// The side the app suggests for the next breastfeed (Settings' "Suggested starting side").
-    public var suggestedSide: Side
     /// The baby's name, trimmed; empty when none is set.
     public var babyName: String
     public var theme: NBTheme
@@ -28,13 +26,11 @@ public struct HomeWidgetSnapshot: Codable, Hashable, Sendable {
 
     public init(
         state: FeedingActivityAttributes.ContentState?,
-        suggestedSide: Side = .left,
         babyName: String = "",
         theme: NBTheme = .standard,
         appearance: Appearance = .system
     ) {
         self.state = state
-        self.suggestedSide = suggestedSide
         self.babyName = babyName
         self.theme = theme
         self.appearance = appearance
@@ -58,15 +54,13 @@ public struct HomeWidgetSnapshot: Codable, Hashable, Sendable {
     ///   - snapshot: The running or paused feed, else the last finished breastfeed, else `nil`.
     ///   - lastBottle: The most recent bottle, used only when no feed is running.
     ///   - countFrom: Settings' "Count from".
-    ///   - startingSide: Settings' "Suggested starting side".
     public static func make(
         snapshot: SessionSnapshot?,
         lastBottle: BottleEntry?,
         babyName: String,
         countFrom: ReminderSettings.Basis,
         theme: NBTheme,
-        appearance: Appearance,
-        startingSide: StartingSideSuggestion
+        appearance: Appearance
     ) -> HomeWidgetSnapshot {
         var state: FeedingActivityAttributes.ContentState?
         if let snapshot, snapshot.status != .completed {
@@ -76,11 +70,8 @@ public struct HomeWidgetSnapshot: Codable, Hashable, Sendable {
         }
         state?.countFrom = countFrom
         state?.theme = theme
-        let suggested = startingSide.suggestedSide(after: snapshot)
-        state?.suggestedSide = suggested
         return HomeWidgetSnapshot(
             state: state,
-            suggestedSide: suggested,
             babyName: babyName.trimmingCharacters(in: .whitespacesAndNewlines),
             theme: theme,
             appearance: appearance

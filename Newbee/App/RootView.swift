@@ -69,7 +69,7 @@ struct RootView: View {
 
 extension RootView {
     /// A `newbee://` link: the Live Activity's "+" and the Home Screen widget's buttons. Each one
-    /// lands on Home, under the timer or the Log Bottle sheet it opens.
+    /// lands on Home, under the timer when it opens one.
     func handleLink(_ url: URL) {
         guard let destination = NewbeeLink.destination(of: url) else { return }
         selection = .home
@@ -94,10 +94,6 @@ extension RootView {
             if sessionModel?.activeSession?.id == id {
                 sessionModel?.endSession()
             }
-        case .logBottle:
-            // A sheet can't open over the timer, so the timer steps aside first.
-            sessionModel?.closeTimer()
-            bottleModel?.presentNew()
         }
     }
 }

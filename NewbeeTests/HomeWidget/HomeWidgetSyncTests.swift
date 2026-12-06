@@ -47,7 +47,6 @@ struct HomeWidgetSyncTests {
         let ended = try #require(store.load())
         #expect(ended.state?.status == .ended)
         #expect(ended.state?.lastFeedEndedAt == clock.now)
-        #expect(ended.suggestedSide == .right)
         #expect(reloads.count > reloadsWhileRunning)
 
         // Nothing changed: no reload.

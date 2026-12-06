@@ -26,8 +26,6 @@ final class HomeWidgetSync: LiveActivitySyncing {
     var theme: @MainActor () -> NBTheme = { .standard }
     /// Settings' Appearance (System, Light or Dark).
     var appearance: @MainActor () -> HomeWidgetSnapshot.Appearance = { .system }
-    /// Settings' "Suggested starting side".
-    var startingSide: @MainActor () -> StartingSideSuggestion = { StartingSideSuggestion() }
     /// Redraws the widget. Replaced in tests.
     var reloadWidget: @MainActor () -> Void = {
         WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshot.widgetKind)
@@ -64,8 +62,7 @@ final class HomeWidgetSync: LiveActivitySyncing {
             babyName: babyName(),
             countFrom: countFrom(),
             theme: theme(),
-            appearance: appearance(),
-            startingSide: startingSide()
+            appearance: appearance()
         )
         if store.save(widget) {
             reloadWidget()

@@ -8,12 +8,11 @@ struct HomeWidgetSnapshotTests {
     private func make(
         _ snapshot: SessionSnapshot?,
         bottle: BottleEntry? = nil,
-        countFrom: ReminderSettings.Basis = .end,
-        startingSide: StartingSideSuggestion = StartingSideSuggestion()
+        countFrom: ReminderSettings.Basis = .end
     ) -> HomeWidgetSnapshot {
         HomeWidgetSnapshot.make(
             snapshot: snapshot, lastBottle: bottle, babyName: "  Millie \n", countFrom: countFrom,
-            theme: .pink, appearance: .dark, startingSide: startingSide
+            theme: .pink, appearance: .dark
         )
     }
 
@@ -24,12 +23,10 @@ struct HomeWidgetSnapshotTests {
         )
     }
 
-    @Test func noFeedsShowsNothingButStillSuggestsASide() {
+    @Test func noFeedsShowsNothing() {
         let widget = make(nil)
         #expect(widget.state == nil)
         #expect(!widget.isFeedOpen)
-        #expect(widget.suggestedSide == .left)
-        #expect(make(nil, startingSide: StartingSideSuggestion(mode: .alwaysRight)).suggestedSide == .right)
     }
 
     @Test func aRunningFeedIsShownAsIs() {
@@ -49,14 +46,11 @@ struct HomeWidgetSnapshotTests {
         #expect(widget.state?.lastBottle == nil)
     }
 
-    @Test func afterABreastfeedItCountsFromItsEndAndSuggestsTheOtherSide() {
+    @Test func afterABreastfeedItCountsFromItsEnd() {
         let widget = make(completedSpecExample())
         #expect(!widget.isFeedOpen)
         #expect(widget.state?.status == .ended)
         #expect(widget.state?.sinceLastFeedStart == t0 + minutes(21))
-        // Ended on the right, so alternating suggests the left.
-        #expect(widget.suggestedSide == .left)
-        #expect(widget.state?.suggestedNextSide == .left)
     }
 
     @Test func countFromStartFollowsSettings() {
@@ -68,8 +62,6 @@ struct HomeWidgetSnapshotTests {
         let widget = make(completedSpecExample(), bottle: bottle(at: t0 + minutes(60)))
         #expect(widget.state?.lastBottle == BottleAmount(90, .milliliters))
         #expect(widget.state?.sinceLastFeedStart == t0 + minutes(70))
-        // The suggestion still comes from the last breastfeed.
-        #expect(widget.suggestedSide == .left)
     }
 
     @Test func storeSavesOnlyWhenSomethingChanged() throws {
@@ -94,7 +86,6 @@ struct NewbeeLinkTests {
     @Test func linksRoundTrip() {
         #expect(NewbeeLink.destination(of: NewbeeLink.home) == .home)
         #expect(NewbeeLink.destination(of: NewbeeLink.timer) == .timer)
-        #expect(NewbeeLink.destination(of: NewbeeLink.logBottle) == .logBottle)
         #expect(NewbeeLink.destination(of: NewbeeLink.startFeed(on: .left)) == .startFeed(.left))
         #expect(NewbeeLink.destination(of: NewbeeLink.startFeed(on: .right)) == .startFeed(.right))
         let id = UUID()

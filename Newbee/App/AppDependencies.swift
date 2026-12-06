@@ -213,7 +213,6 @@ final class AppDependencies {
                 case .dark: .dark
                 }
             }
-            widget.startingSide = { [preferences] in preferences.startingSide }
             homeWidget = widget
         }
         self.homeWidget = homeWidget

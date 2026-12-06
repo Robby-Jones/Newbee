@@ -47,7 +47,7 @@ struct FeedingHomeWidgetProvider: TimelineProvider {
             currentSegmentStart: nil, leftAccumulated: 12 * 60, rightAccumulated: 9 * 60,
             pausedAt: end, revision: 1
         )
-        return HomeWidgetSnapshot(state: state, suggestedSide: .left)
+        return HomeWidgetSnapshot(state: state)
     }
 }
 

@@ -337,10 +337,10 @@ private struct Sample: Identifiable {
 }
 /// Home Screen widget samples, in the standard theme with the System appearance.
 private enum WidgetSample {
-    static let ended = HomeWidgetSnapshot(state: Sample.all[1].state, suggestedSide: .left, babyName: "Millie")
-    static let bottle = HomeWidgetSnapshot(state: Sample.all[2].state, suggestedSide: .right, babyName: "Ella")
-    static let running = HomeWidgetSnapshot(state: SmallSample.all[0].state, suggestedSide: .right, babyName: "Millie")
-    static let paused = HomeWidgetSnapshot(state: SmallSample.all[1].state, suggestedSide: .left, babyName: "Millie")
+    static let ended = HomeWidgetSnapshot(state: Sample.all[1].state, babyName: "Millie")
+    static let bottle = HomeWidgetSnapshot(state: Sample.all[2].state, babyName: "Ella")
+    static let running = HomeWidgetSnapshot(state: SmallSample.all[0].state, babyName: "Millie")
+    static let paused = HomeWidgetSnapshot(state: SmallSample.all[1].state, babyName: "Millie")
 }
 
 /// Samples for the small layout: a feed running, paused and left running too long, then three

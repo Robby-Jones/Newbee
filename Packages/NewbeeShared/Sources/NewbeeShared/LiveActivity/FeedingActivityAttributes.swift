@@ -144,8 +144,6 @@ public enum NewbeeLink {
     public static let home = URL(string: "newbee://home")!
     /// Opens the app on the feeding timer (the widget while a feed is running).
     public static let timer = URL(string: "newbee://timer")!
-    /// Opens the app on the Log Bottle sheet (the widget's Bottle button).
-    public static let logBottle = URL(string: "newbee://bottle")!
 
     /// Opens the app with a breastfeed timing on `side` (the widget's Left and Right buttons).
     /// During a feed it switches to that side, or just shows the timer if it's already running.
@@ -168,7 +166,6 @@ public enum NewbeeLink {
     public enum Destination: Hashable, Sendable {
         case home
         case timer
-        case logBottle
         case startFeed(Side)
         case pauseFeed(UUID)
         case endFeed(UUID)
@@ -181,7 +178,6 @@ public enum NewbeeLink {
         switch components.host {
         case "home": return .home
         case "timer": return .timer
-        case "bottle": return .logBottle
         case "start":
             let value = components.queryItems?.first(where: { $0.name == "side" })?.value
             guard let value, let side = Side(rawValue: value) else { return .timer }
