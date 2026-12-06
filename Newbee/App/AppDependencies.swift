@@ -223,7 +223,7 @@ final class AppDependencies {
         )
         manager.startingSide = preferences.startingSide
         // The widget redraws as soon as a change is saved, without waiting for the reminders
-        // and the Live Activity (a widget button's intent returns at that point).
+        // and the Live Activity, so it's current when the parent goes back to the Home Screen.
         if let widgetSync = homeWidget ?? (activity as? HomeWidgetSync) {
             manager.feedsWillSync = { [weak widgetSync] snapshot, lastBottle in
                 widgetSync?.update(snapshot, lastBottle: lastBottle)

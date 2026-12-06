@@ -56,53 +56,6 @@ struct HomeWidgetSyncTests {
         #expect(reloads.count == before)
     }
 
-    /// The medium widget's buttons, as the intent runs them in the app's process. Each returns
-    /// with the widget's summary already written, before the Live Activity is done.
-    @Test func widgetButtonsRunTheFeedWithoutTheApp() async throws {
-        let (dependencies, _, store, _) = makeApp()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let manager = dependencies.sessionManager
-
-        await manager.handleWidgetCommand(.feed(.right))
-        #expect(store.load()?.state?.status == .active)
-        #expect(store.load()?.state?.currentSide == .right)
-        await manager.waitForPendingEffects()
-        #expect(client.activities.count == 1)
-        let id = try #require(store.load()?.state?.sessionID)
-
-        clock.advance(by: 5 * 60)
-        await manager.handleWidgetCommand(.feed(.left))
-        #expect(store.load()?.state?.currentSide == .left)
-        #expect(store.load()?.state?.sessionID == id)
-
-        clock.advance(by: 60)
-        await manager.handleWidgetCommand(.pause(sessionID: id))
-        #expect(store.load()?.state?.status == .paused)
-
-        await manager.handleWidgetCommand(.feed(.right))
-        #expect(store.load()?.state?.status == .active)
-        #expect(store.load()?.state?.currentSide == .right)
-
-        clock.advance(by: 60)
-        await manager.handleWidgetCommand(.end(sessionID: id))
-        #expect(store.load()?.state?.status == .ended)
-        #expect(manager.activeSession == nil)
-        await manager.waitForPendingEffects()
-        #expect(client.activities.last?.state.status == .ended)
-    }
-
-    /// A stale button (a feed that already ended) changes nothing.
-    @Test func aStaleEndFromTheWidgetIsIgnored() async throws {
-        let (dependencies, _, store, _) = makeApp()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let manager = dependencies.sessionManager
-        await manager.handleWidgetCommand(.feed(.left))
-        await manager.handleWidgetCommand(.end(sessionID: UUID()))
-        #expect(manager.activeSession?.status == .active)
-        #expect(store.load()?.state?.status == .active)
-        await manager.waitForPendingEffects()
-    }
-
     @Test func aNewerBottleBecomesTheLastFeed() async throws {
         let (dependencies, _, store, _) = makeApp()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -154,6 +107,45 @@ struct HomeWidgetLinkTests {
         root.handleLink(NewbeeLink.startFeed(on: .left))
         #expect(dependencies.sessionManager.activeSession?.status == .active)
         #expect(dependencies.sessionManager.activeSession?.openSegment?.side == .left)
+    }
+
+    /// The running side's button pauses only the feed it was drawn for, and opens the timer.
+    @Test func pauseLinkPausesThatFeedAndShowsTheTimer() async throws {
+        let dependencies = AppDependencies(clock: TestClock(), storage: .inMemory)
+        let manager = dependencies.sessionManager
+        let model = FeedingSessionUIModel(controller: manager)
+        let root = RootView(sessionModel: model)
+        try manager.start(side: .left)
+        let id = try #require(manager.activeSession?.id)
+
+        // A link for another feed only shows the timer.
+        root.handleLink(NewbeeLink.pauseFeed(UUID()))
+        #expect(manager.activeSession?.status == .active)
+        #expect(model.isTimerPresented)
+
+        root.handleLink(NewbeeLink.pauseFeed(id))
+        #expect(manager.activeSession?.status == .paused)
+        // Again (a widget not redrawn yet): stays paused, never resumes.
+        root.handleLink(NewbeeLink.pauseFeed(id))
+        #expect(manager.activeSession?.status == .paused)
+    }
+
+    /// End ends the feed it was drawn for and shows its summary.
+    @Test func endLinkEndsThatFeedAndShowsTheSummary() async throws {
+        let dependencies = AppDependencies(clock: TestClock(), storage: .inMemory)
+        let manager = dependencies.sessionManager
+        let model = FeedingSessionUIModel(controller: manager)
+        let root = RootView(sessionModel: model)
+        try manager.start(side: .right)
+        let id = try #require(manager.activeSession?.id)
+
+        root.handleLink(NewbeeLink.endFeed(UUID()))
+        #expect(manager.activeSession?.id == id)
+
+        root.handleLink(NewbeeLink.endFeed(id))
+        #expect(manager.activeSession == nil)
+        #expect(model.isTimerPresented)
+        #expect(model.completedSummary?.id == id)
     }
 
     @Test func otherLinksDoNothing() {

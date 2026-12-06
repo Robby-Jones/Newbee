@@ -153,12 +153,25 @@ public enum NewbeeLink {
         URL(string: "newbee://start?side=\(side.rawValue)")!
     }
 
+    /// Opens the app on the timer and pauses the feed `sessionID` (the widget's running side).
+    public static func pauseFeed(_ sessionID: UUID) -> URL {
+        URL(string: "newbee://pause?session=\(sessionID.uuidString)")!
+    }
+
+    /// Opens the app on the timer and ends the feed `sessionID`, showing its summary (the
+    /// widget's End).
+    public static func endFeed(_ sessionID: UUID) -> URL {
+        URL(string: "newbee://end?session=\(sessionID.uuidString)")!
+    }
+
     /// Where a link leads.
     public enum Destination: Hashable, Sendable {
         case home
         case timer
         case logBottle
         case startFeed(Side)
+        case pauseFeed(UUID)
+        case endFeed(UUID)
     }
 
     /// The destination of a `newbee://` link, or `nil` for any other URL.
@@ -173,6 +186,11 @@ public enum NewbeeLink {
             let value = components.queryItems?.first(where: { $0.name == "side" })?.value
             guard let value, let side = Side(rawValue: value) else { return .timer }
             return .startFeed(side)
+        case "pause", "end":
+            // A link that names no feed only shows the timer, so it can't touch another feed.
+            let value = components.queryItems?.first(where: { $0.name == "session" })?.value
+            guard let value, let id = UUID(uuidString: value) else { return .timer }
+            return components.host == "pause" ? .pauseFeed(id) : .endFeed(id)
         default: return nil
         }
     }

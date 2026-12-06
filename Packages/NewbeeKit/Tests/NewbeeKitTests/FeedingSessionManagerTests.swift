@@ -452,55 +452,18 @@ struct FeedingSessionManagerTests {
         #expect(activity.synced.last == .some(manager.lastCompletedSession))
     }
 
-    // MARK: Home Screen widget Left / Right
+    // MARK: Home Screen widget
 
-    @Test func remoteStartBeginsAFeedWhenNoneIsOpen() async throws {
-        let manager = makeManager()
-        await manager.startRemote(side: .right)
-        #expect(manager.activeSession?.status == .active)
-        #expect(manager.activeSession?.openSegment?.side == .right)
-        #expect(activity.synced.last??.openSegment?.side == .right)
-    }
-
-    @Test func remoteStartSwitchesSidesAndNeverPauses() async throws {
-        let manager = makeManager()
-        await manager.startRemote(side: .left)
-        let id = try #require(manager.activeSession?.id)
-        let revision = manager.activeSession?.revision
-        clock.advance(by: 120)
-        // The running side again: nothing changes.
-        await manager.startRemote(side: .left)
-        #expect(manager.activeSession?.status == .active)
-        #expect(manager.activeSession?.revision == revision)
-        // The other side switches, in the same feed.
-        await manager.startRemote(side: .right)
-        #expect(manager.activeSession?.id == id)
-        #expect(manager.activeSession?.openSegment?.side == .right)
-    }
-
-    @Test func remoteStartResumesAPausedFeedOnThatSide() async throws {
-        let manager = makeManager()
-        try manager.start(side: .left)
-        clock.advance(by: 120)
-        try manager.pause()
-        clock.advance(by: 60)
-        await manager.startRemote(side: .right)
-        #expect(manager.activeSession?.status == .active)
-        #expect(manager.activeSession?.openSegment?.side == .right)
-        #expect(repository.sessions.count == 1)
-    }
-
-    @Test func feedsWillSyncRunsBeforeTheSideEffectsAndWithoutWaiting() async throws {
+    @Test func feedsWillSyncRunsInOrderBeforeTheSideEffects() async throws {
         let manager = makeManager()
         let seen = SnapshotRecorder()
         manager.feedsWillSync = { snapshot, _ in seen.snapshots.append(snapshot) }
-        await manager.startRemote(side: .left, waitForEffects: false)
-        // Reported as soon as it was saved, in order.
+        try manager.start(side: .left)
+        // Reported as soon as it was saved, before the queued Live Activity sync has run.
         #expect(seen.snapshots.count == 1)
         #expect(seen.snapshots.last??.openSegment?.side == .left)
-        let id = try #require(manager.activeSession?.id)
         clock.advance(by: 60)
-        await manager.applyRemote(.end, sessionID: id, waitForEffects: false)
+        try manager.end()
         #expect(seen.snapshots.last??.status == .completed)
         await manager.waitForPendingEffects()
         #expect(activity.synced.last??.status == .completed)

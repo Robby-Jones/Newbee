@@ -97,6 +97,9 @@ struct NewbeeLinkTests {
         #expect(NewbeeLink.destination(of: NewbeeLink.logBottle) == .logBottle)
         #expect(NewbeeLink.destination(of: NewbeeLink.startFeed(on: .left)) == .startFeed(.left))
         #expect(NewbeeLink.destination(of: NewbeeLink.startFeed(on: .right)) == .startFeed(.right))
+        let id = UUID()
+        #expect(NewbeeLink.destination(of: NewbeeLink.pauseFeed(id)) == .pauseFeed(id))
+        #expect(NewbeeLink.destination(of: NewbeeLink.endFeed(id)) == .endFeed(id))
     }
 
     @Test func unknownLinksAreIgnored() {
@@ -104,5 +107,8 @@ struct NewbeeLinkTests {
         #expect(NewbeeLink.destination(of: URL(string: "newbee://somewhere")!) == nil)
         // A start link without a valid side just opens the timer.
         #expect(NewbeeLink.destination(of: URL(string: "newbee://start?side=middle")!) == .timer)
+        // Pause and End that name no feed only open the timer too.
+        #expect(NewbeeLink.destination(of: URL(string: "newbee://end")!) == .timer)
+        #expect(NewbeeLink.destination(of: URL(string: "newbee://pause?session=nope")!) == .timer)
     }
 }

@@ -272,12 +272,7 @@ public final class FeedingSessionManager {
     /// Runs a command that names the session it was rendered for. A stale `sessionID` (an old
     /// Live Activity) is ignored. In every case the Live Activity is synced with the stored
     /// state before this returns, so stale activities are corrected.
-    ///
-    /// `waitForEffects: false` returns as soon as the change is saved (and `feedsWillSync` has
-    /// run), leaving the reminders and the Live Activity to finish behind it: the Home Screen
-    /// widget redraws only once its button's intent returns. The caller keeps the app running
-    /// until `waitForPendingEffects()` finishes.
-    public func applyRemote(_ command: SessionCommand, sessionID: UUID, waitForEffects: Bool = true) async {
+    public func applyRemote(_ command: SessionCommand, sessionID: UUID) async {
         let current = try? repository.activeSession()
         var applied = false
         if let current, current.id == sessionID {
@@ -287,27 +282,7 @@ public final class FeedingSessionManager {
             try? refresh()
             enqueueEffects(activity: .sync(liveActivitySnapshot), reminders: false)
         }
-        if waitForEffects {
-            await waitForPendingEffects()
-        }
-    }
-
-    /// Feed on `side` from outside the app UI (the Home Screen widget's Left and Right): starts a
-    /// feed when none is open, otherwise switches to that side, or resumes on it when paused. A
-    /// tap on the side that's already running changes nothing (it never pauses). The Live
-    /// Activity is synced before this returns, like `applyRemote`.
-    /// `waitForEffects` as in `applyRemote`.
-    public func startRemote(side: Side, waitForEffects: Bool = true) async {
-        let current = try? repository.activeSession()
-        let command: SessionCommand = current == nil ? .start(side) : .switchTo(side)
-        let applied = (try? perform(command))?.isNoOp == false
-        if !applied {
-            try? refresh()
-            enqueueEffects(activity: .sync(liveActivitySnapshot), reminders: false)
-        }
-        if waitForEffects {
-            await waitForPendingEffects()
-        }
+        await waitForPendingEffects()
     }
 
     // MARK: - Loading

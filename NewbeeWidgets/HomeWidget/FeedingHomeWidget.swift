@@ -10,7 +10,7 @@ struct FeedingHomeWidget: Widget {
             FeedingHomeWidgetView(entry: entry)
         }
         .configurationDisplayName("Feeding")
-        .description("Time since the last feed, or the feed running now. The medium size adds Left, Right and Bottle buttons.")
+        .description("Time since the last feed, or the feed running now. During a feed the medium size adds Left, Right and End.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

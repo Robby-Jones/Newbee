@@ -315,7 +315,8 @@ Small and medium, like Huckleberry's and Baby Tracker's widgets. Colors follow t
 - **After a feed:** the baby's photo (or initial) with the bee, the last feed's icon in its color at the top right, then "2 hr, 15 min ago" (ticking), "Last fed 9:42 PM" (start or end per "Count from") and the side times or bottle amount.
 - **During a feed:** the running side's badge and "Feeding on left" (or "Paused"), the feed's total ticking, "Started 9:42 PM".
 - **Before any feed:** the bee, "No feeds yet", "Tap to start one".
-- **Medium adds buttons that work without opening the app:** Left and Right side by side, Bottle underneath. With no feed open, the suggested side is filled with "Next", and Left or Right starts a feed on that side right there. During a feed each side shows its time, the running one filled with a small pause sign: tapping it pauses, tapping the other side switches (or resumes on it when paused), and End takes Bottle's place. Bottle opens the Log Bottle sheet in the app. A tap anywhere else opens Home, or the timer during a feed.
+- **Medium after a feed:** a copy of the Lock Screen Live Activity's card: photo (or initial) with the bee and the name, "28 min, 30 sec ago", bold "Last fed: 9:42 PM", the feed's icon and amount, and the round "+" that opens Home. Before any feed: the bee, "No feeds yet" and the "+".
+- **Medium during a feed:** Left and Right side by side with each side's time (the running one filled with a small pause sign), End underneath. Each opens the app and does it there: the running side pauses, the other side switches (or resumes on it when paused), End ends the feed and shows the Feed saved summary. A tap anywhere else opens Home, or the timer during a feed.
 
 ---
 
