@@ -129,7 +129,7 @@ final class ReviewScreenshots: ScreenshotTestCase {
         if cancel.exists {
             cancel.tap()
         } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
         }
         let confirm = app.buttons["Discard feed"].firstMatch
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
@@ -237,7 +237,7 @@ final class ReviewScreenshots: ScreenshotTestCase {
         settle()
         capture("settings-info-sharing-popover")
         // A tap outside the popover (on the title) closes it.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
         settle()
 
         app.openSettingsPage("settings.notificationsPage", title: "Notifications")
