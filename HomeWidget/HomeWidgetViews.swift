@@ -135,9 +135,10 @@ struct HomeWidgetSinceLastFeed: View {
                 .font(.system(size: 19, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(palette.primaryText)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
-                .fixedSize(horizontal: false, vertical: true)
+                // One line: under an hour the seconds tick ("28 min, 30 sec ago"), and a wrap
+                // split it as "6 min, 4 / sec ago" on the small widget.
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             Text("Last fed \(since, style: .time)")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(palette.secondaryText)
