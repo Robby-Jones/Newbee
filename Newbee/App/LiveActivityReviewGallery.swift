@@ -412,7 +412,9 @@ private struct SmallSample: Identifiable {
             status: status, currentSide: side,
             sessionStart: now.addingTimeInterval(-(left + right + runningFor + 60)),
             currentSegmentStart: segmentStart, leftAccumulated: left, rightAccumulated: right,
-            pausedAt: status == .paused ? now.addingTimeInterval(-60) : nil, revision: 1, lastBottle: nil
+            pausedAt: status == .paused ? now.addingTimeInterval(-60) : nil, revision: 1,
+            // The widget shows End only for a feed it can name.
+            sessionID: UUID(), lastBottle: nil
         )
     }
 }
