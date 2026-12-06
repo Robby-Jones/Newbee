@@ -313,7 +313,7 @@ See `TIMER_ENGINE.md` §5.
 ### 3.12 Home Screen widget
 Small only (Robby, 2026-12-06), like Huckleberry's and Baby Tracker's widgets. Tapping opens the timer during a feed, else Home. Colors follow the app: the theme's card and accent, in light or dark per Settings → Appearance (System follows the Home Screen).
 - **After a feed:** the baby's photo (or initial) with the bee, the last feed's icon in its color at the top right, then "2 hr, 15 min ago" (ticking), "Last fed 9:42 PM" (start or end per "Count from") and the side times or bottle amount.
-- **During a feed:** the running side's badge and "Feeding on left" (or "Paused"; just "Feeding" when the side doesn't fit), the feed's total ticking, "Started 9:42 PM".
+- **During a feed:** the running side's badge with "Feeding on left" (or "Paused") under it, the feed's total ticking, "Started 9:42 PM".
 - **Before any feed:** the bee, "No feeds yet", "Tap to start one".
 
 ---
