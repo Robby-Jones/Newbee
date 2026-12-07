@@ -183,10 +183,29 @@ final class CloudSyncEngine {
         scanTask?.cancel()
         enqueuePending()
         guard let engine = activeEngine else { return }
-        let task = UIApplication.shared.beginBackgroundTask(withName: "Newbee sync")
+        let time = BackgroundTime("Newbee sync")
         try? await Self.send(engine)
         persistNow()
-        UIApplication.shared.endBackgroundTask(task)
+        time.end()
+    }
+
+    /// Sends everything that is waiting, holding iOS off from the moment this returns until the
+    /// send is done. For callers about to hand control back to iOS, which may then suspend the
+    /// app at once:
+    /// - a Lock Screen or Dynamic Island button. iOS often launches the app in the background
+    ///   only to run the button, and suspends it as soon as the button's work returns. The save's
+    ///   own send (`localDataDidChange`) waits a moment first, so it never got to run, and a feed
+    ///   ended from the Lock Screen only reached iCloud the next time the app was opened.
+    /// - the app leaving the foreground.
+    func sendBeforeSuspending() {
+        guard isRunning else { return }
+        // Asked for here, before returning, not inside the task: the task may not start before
+        // iOS suspends the app.
+        let time = BackgroundTime("Newbee sync before suspending")
+        Task { [weak self] in
+            await self?.sendNow()
+            time.end()
+        }
     }
 
     // MARK: - Which log

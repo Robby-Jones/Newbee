@@ -80,7 +80,7 @@ struct NewbeeApp: App {
                         dependencies.cloudEngine?.appBecameActive()
                     } else if phase == .background {
                         // Sends what was just logged before iOS suspends the app.
-                        Task { await dependencies.cloudEngine?.sendNow() }
+                        dependencies.cloudEngine?.sendBeforeSuspending()
                     }
                 }
                 // Re-draws the since-last-feed count from the newly chosen start or end.

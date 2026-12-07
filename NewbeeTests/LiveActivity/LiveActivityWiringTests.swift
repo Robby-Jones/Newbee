@@ -13,7 +13,34 @@ struct LiveActivityWiringTests {
         // The test host ran `NewbeeApp.init`, the same path as a background launch for an intent.
         let registered = LiveActivityIntentRouter.registeredHandler
         #expect(registered != nil)
-        #expect(registered === AppDependencies.shared.sessionManager)
+        #expect(registered === AppDependencies.shared.liveActivityButtons)
+        #expect(AppDependencies.shared.liveActivityButtons.manager === AppDependencies.shared.sessionManager)
+    }
+
+    /// A feed ended from the Lock Screen reached iCloud only when the app was next opened: iOS
+    /// suspended the app as soon as the button returned. The send now starts before it returns,
+    /// once the change is saved.
+    @Test func aButtonSendsToICloudAfterTheChangeIsSaved() async throws {
+        let clock = TestClock()
+        let client = FakeLiveActivityClient()
+        let coordinator = LiveActivityCoordinator(client: client, clock: clock)
+        let dependencies = AppDependencies(clock: clock, storage: .inMemory, liveActivity: coordinator)
+        let manager = dependencies.sessionManager
+        // What iCloud would be sent: the store as it is when the send starts.
+        let store = SwiftDataFeedingRepository(container: try #require(dependencies.modelContainer))
+        try manager.start(side: .left)
+        await manager.waitForPendingEffects()
+        let id = try #require(manager.activeSession?.id)
+        let sends = SendLog()
+        let buttons = LiveActivityButtons(manager: manager) {
+            sends.statuses.append(try? store.session(id: id)?.status)
+        }
+        clock.advance(by: 10 * 60)
+        await buttons.handleLiveActivityCommand(.end, sessionID: id)
+
+        #expect(manager.activeSession == nil)
+        #expect(sends.statuses == [.completed])
+        #expect(client.activities[0].state.status == .ended)
     }
 
     @Test func appUsesTheCoordinatorForTheOnDiskStore() {
@@ -318,4 +345,10 @@ struct LiveActivityWiringTests {
     func commandMapping(button: LiveActivityCommand, engine: SessionCommand) {
         #expect(SessionCommand(button) == engine)
     }
+}
+
+/// What each iCloud send would have found in the store.
+@MainActor
+private final class SendLog {
+    var statuses: [SessionStatus?] = []
 }
