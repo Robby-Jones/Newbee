@@ -58,6 +58,11 @@ public final class FeedingSessionManager {
     /// Read only for the Live Activity: a bottle can be the latest feed it counts from.
     @ObservationIgnored private let bottles: (any BottleRepository)?
     @ObservationIgnored private var effectsTail: Task<Void, Never>?
+    /// Called right away, in command order, with what the Live Activity is about to be synced
+    /// to: the open feed, or else the last finished breastfeed and the latest bottle. Unlike the
+    /// sync itself it doesn't wait for earlier side effects (reminders first, then the Live
+    /// Activity), so the Home Screen widget can redraw at once.
+    @ObservationIgnored public var feedsWillSync: (@MainActor (_ snapshot: SessionSnapshot?, _ lastBottle: BottleEntry?) -> Void)?
     /// Session ID → when the parent answered "Keep going" (consumed by `RecoveryCoordinator`).
     @ObservationIgnored var recoveryAcknowledgements: [UUID: Date] = [:]
 
@@ -387,6 +392,9 @@ public final class FeedingSessionManager {
         var lastBottle: BottleEntry?
         if case .sync(let snapshot, _) = activity, (snapshot?.status ?? .completed) == .completed {
             lastBottle = latestBottle()
+        }
+        if case .sync(let snapshot, _) = activity {
+            feedsWillSync?(snapshot, lastBottle)
         }
         effectsTail = Task { @MainActor [liveActivity, reminders, lastBottle] in
             await previous?.value

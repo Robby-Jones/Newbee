@@ -55,6 +55,31 @@ final class BreastfeedingTimerFlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["activeSessionPill"].exists)
     }
 
+    /// Discard, top left on the timer, asks first, then throws the feed away.
+    @MainActor
+    func testDiscardAsksThenThrowsTheFeedAway() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting"]
+        app.launch()
+
+        let breastfeed = app.buttons["breastfeedButton"].firstMatch
+        XCTAssertTrue(breastfeed.waitForExistence(timeout: 10))
+        breastfeed.tap()
+        let startLeft = app.buttons["sideButton.left"].firstMatch
+        XCTAssertTrue(startLeft.waitForExistence(timeout: 5))
+        startLeft.tap()
+
+        let discard = app.buttons["timer.discard"].firstMatch
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.tap()
+        let confirm = app.buttons["Discard feed"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+
+        XCTAssertTrue(breastfeed.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["activeSessionPill"].exists)
+    }
+
     /// Dragging down on the timer (above Pause) minimizes it, and the feed keeps running.
     @MainActor
     func testSwipeDownMinimizes() throws {

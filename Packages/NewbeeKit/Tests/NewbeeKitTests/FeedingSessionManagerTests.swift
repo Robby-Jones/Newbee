@@ -452,6 +452,23 @@ struct FeedingSessionManagerTests {
         #expect(activity.synced.last == .some(manager.lastCompletedSession))
     }
 
+    // MARK: Home Screen widget
+
+    @Test func feedsWillSyncRunsInOrderBeforeTheSideEffects() async throws {
+        let manager = makeManager()
+        let seen = SnapshotRecorder()
+        manager.feedsWillSync = { snapshot, _ in seen.snapshots.append(snapshot) }
+        try manager.start(side: .left)
+        // Reported as soon as it was saved, before the queued Live Activity sync has run.
+        #expect(seen.snapshots.count == 1)
+        #expect(seen.snapshots.last??.openSegment?.side == .left)
+        clock.advance(by: 60)
+        try manager.end()
+        #expect(seen.snapshots.last??.status == .completed)
+        await manager.waitForPendingEffects()
+        #expect(activity.synced.last??.status == .completed)
+    }
+
     // MARK: Since last feed
 
     @Test func endingKeepsSyncingTheFinishedFeedForTheSinceLastFeedCount() async throws {
@@ -803,4 +820,9 @@ struct RecoveryCoordinatorTests {
         #expect(recovery.lastError != nil)
         #expect(try repository.openSessions().count == 2)
     }
+}
+
+@MainActor
+final class SnapshotRecorder {
+    var snapshots: [SessionSnapshot?] = []
 }

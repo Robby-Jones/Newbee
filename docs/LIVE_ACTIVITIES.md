@@ -324,3 +324,14 @@ Integration wiring (done; see `Newbee/Core/Services/LiveActivityWiring.swift`, `
 ## 9. Device test matrix
 
 To be run on Robby's iPhone. Needs an iPhone 14 Pro or newer for the Dynamic Island, and ideally a non-Pro or older iPhone for the Lock Screen-only path. The full list from guide §5.7 lives in `TESTING.md` §5 with expected results.
+
+## 10. Home Screen widget
+
+The widget extension also hosts the Home Screen widget (`FeedingHomeWidget`, small only; UX in `UX_SPEC.md` §3.12).
+
+- **Data.** The widget can't open the SwiftData store (the schema lives in the app), so the app saves a small summary, `HomeWidgetSnapshot` (NewbeeShared), as JSON in the App Group: `Library/Application Support/HomeWidget/snapshot.json`. It holds the same `ContentState` the Live Activity draws (running or paused feed, else the latest finished breastfeed or bottle), the baby's name, the color theme and the Appearance setting. The baby's photo is the Live Activity's copy (`LiveActivityAvatar`).
+- **When it's written.** `HomeWidgetSync` wraps the Live Activity's `LiveActivitySyncing`, so every sync (each saved command, bottle change, relevant Settings change, launch and foreground) saves the summary first, then passes the call on unchanged. It asks WidgetKit to reload only when the file's bytes changed, since background reloads count against a daily budget. The baby's name and Appearance aren't synced through the manager, so the app redraws the widget when Appearance changes and when it goes to the background; a new photo reloads it from `BabyPhotoStore`.
+- **Timeline.** One entry with policy `.never`. Every time on the widget ticks by itself (`Text(timerInterval:)` for the running feed and side, a relative date for "2 hr, 15 min ago"), the same way the Live Activity's do.
+- **Tap.** The whole widget is one `widgetURL`: `newbee://timer` during a feed, else `newbee://home` (`RootView.handleLink`).
+- **No buttons, no medium size.** A first build had a medium size with Left / Right / End as background `LiveActivityIntent`s. On Robby's iPhone (2026-12-06) each tap took 3 to 4 seconds to show, even with `perform()` returning right after the save and optimistic toggles: WidgetKit redraws only after iOS has woken the app's process and the intent returns, and a widget-extension intent can't reach the store or `Activity.activities`. Robby then dropped the medium size and kept the small glance. The manager still reports each change to `HomeWidgetSync` synchronously (`feedsWillSync`), so the widget is current by the time the parent goes back to the Home Screen.
+- **Review screenshots.** `-liveActivityReview homeWidgetLight | homeWidgetDark | homeWidgetThemes`, captured by `ReviewScreenshots.testHomeScreenWidget`.
