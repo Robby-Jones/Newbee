@@ -199,7 +199,7 @@ pauses the feed; while paused, tapping either side resumes on that side. **End f
 **Add note** stay below the circles, and the minimize drag covers everything above them.
 
 ```
- ⌄ Minimize                         ⋯ (Edit start time, Add note, Discard)
+ 🗑 Discard        ⌄ Minimize              Edit start
             Total
            18:42                      ← huge, rounded, monospaced
       Started 2:15 AM
@@ -214,6 +214,7 @@ pauses the feed; while paused, tapping either side resumes on that side. **End f
 - **Active:** active side filled with its tint, pulsing dot (static under Reduce Motion). Inactive side is an outline with "Switch".
 - **Paused:** whole screen desaturates, the total shows "Paused", and tapping a side resumes on that side. (Since 2026-11-11 there is no separate Pause / Resume button: tapping the running side pauses.)
 - **After End:** summary sheet ("21 min · L 12 · R 9") with Add note / Done, and Undo below Done. Undo goes back to the timer with both sides paused where the feed ended (the time spent on the summary isn't counted); nothing stays saved as a finished feed.
+- **Discard** (*revised 2026-12-06*): top left on the timer and on the summary, one tap then a "Discard this feed?" confirmation; an undo toast follows. It used to sit in a top-right ⋯ menu on the timer.
 - **Live Activities disabled:** subtle footer link "Show on Lock Screen: turn on Live Activities".
 
 ### 3.4 Log Bottle (sheet)
@@ -308,6 +309,12 @@ Format details: Huckleberry gives minutes per side but not the order, so feeds t
 
 ### 3.11 Recovery sheet
 See `TIMER_ENGINE.md` §5.
+
+### 3.12 Home Screen widget
+Small only (Robby, 2026-12-06), like Huckleberry's and Baby Tracker's widgets. Tapping opens the timer during a feed, else Home. Colors follow the app: the theme's card and accent, in light or dark per Settings → Appearance (System follows the Home Screen).
+- **After a feed:** the baby's photo (or initial) with the bee, the last feed's icon in its color at the top right, then "2 hr, 15 min ago" (ticking), "Last fed 9:42 PM" (start or end per "Count from") and the side times or bottle amount.
+- **During a feed:** the running side's badge with "Feeding on left" (or "Paused") under it, the feed's total ticking, "Started 9:42 PM".
+- **Before any feed:** the bee, "No feeds yet", "Tap to start one".
 
 ---
 

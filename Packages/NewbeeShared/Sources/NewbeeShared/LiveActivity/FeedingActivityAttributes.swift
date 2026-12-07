@@ -138,10 +138,29 @@ public struct FeedingActivityAttributes: Codable, Hashable, Sendable {
     }
 }
 
-/// Links into the app from the Live Activity.
+/// Links into the app from the Live Activity and the Home Screen widget.
 public enum NewbeeLink {
     /// Opens the app on Home.
     public static let home = URL(string: "newbee://home")!
+    /// Opens the app on the feeding timer (the widget while a feed is running).
+    public static let timer = URL(string: "newbee://timer")!
+
+    /// Where a link leads.
+    public enum Destination: Hashable, Sendable {
+        case home
+        case timer
+    }
+
+    /// The destination of a `newbee://` link, or `nil` for any other URL.
+    public static func destination(of url: URL) -> Destination? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "newbee" else { return nil }
+        switch components.host {
+        case "home": return .home
+        case "timer": return .timer
+        default: return nil
+        }
+    }
 }
 
 #if canImport(ActivityKit)

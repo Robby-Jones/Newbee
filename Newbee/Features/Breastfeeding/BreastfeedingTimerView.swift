@@ -20,6 +20,9 @@ struct BreastfeedingTimerView: View {
                     },
                     onUndo: { note in
                         model.undoEnd(note: note)
+                    },
+                    onDiscard: {
+                        model.discardEndedFeed()
                     }
                 )
             } else {
@@ -175,8 +178,13 @@ private struct TimerContent: View {
 
     // MARK: Top bar
 
+    /// Discard top left (one tap, then a confirmation), like the other screens' leading
+    /// actions; Edit start top right.
     private var topBar: some View {
         HStack {
+            DiscardFeedButton(identifier: "timer.discard") {
+                model.discardSession()
+            }
             Spacer()
             Button("Edit start") {
                 startDraft = display.startedAt ?? .now
@@ -185,16 +193,6 @@ private struct TimerContent: View {
             .font(.body.weight(.semibold))
             .frame(minHeight: NBLayout.minHitTarget)
             .accessibilityHint("Change when this feed started")
-            Menu {
-                Button("Discard feed", systemImage: "trash", role: .destructive) {
-                    model.discardSession()
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.title3)
-                    .frame(minWidth: NBLayout.minHitTarget, minHeight: NBLayout.minHitTarget)
-            }
-            .accessibilityLabel("More")
         }
         .tint(NBColor.accent)
     }

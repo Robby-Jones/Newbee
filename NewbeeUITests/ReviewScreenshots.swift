@@ -93,6 +93,55 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.terminate()
     }
 
+    /// The Home Screen widget, small and medium, drawn in the app on a mock Home Screen
+    /// (`LiveActivityReviewGallery`): every state in light, then dark, then other color themes.
+    @MainActor
+    func testHomeScreenWidget() throws {
+        for page in ["homeWidgetLight", "homeWidgetDark", "homeWidgetThemes"] {
+            let app = launch(["-liveActivityReview", page])
+            let widgets = app.descendants(matching: .any)["liveActivityReview.homeWidget"].firstMatch
+            XCTAssertTrue(widgets.waitForExistence(timeout: 15))
+            settle()
+            capture("home-widget-\(page.dropFirst("homeWidget".count).lowercased())")
+            app.terminate()
+        }
+    }
+
+    /// Discard top left on the timer and on the Feed saved summary, and its confirmation.
+    @MainActor
+    func testDiscardButtons() throws {
+        let app = launch()
+        let breastfeed = app.buttons["breastfeedButton"].firstMatch
+        XCTAssertTrue(breastfeed.waitForExistence(timeout: 15))
+        breastfeed.tap()
+        let startLeft = app.buttons["sideButton.left"].firstMatch
+        XCTAssertTrue(startLeft.waitForExistence(timeout: 10))
+        startLeft.tap()
+        settle()
+        capture("discard-timer")
+        app.buttons["timer.discard"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Discard feed"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("discard-timer-confirm")
+        // On iPhone the dialog can show as a popover with no Cancel button: a tap outside
+        // dismisses it.
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists {
+            cancel.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
+        }
+        let confirm = app.buttons["Discard feed"].firstMatch
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        let end = app.buttons["End feed"].firstMatch
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        end.tap()
+        XCTAssertTrue(app.buttons["summary.discard"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("discard-summary")
+        app.terminate()
+    }
+
     /// The pink theme: Settings → Appearance with the theme and icon pickers, then each tab in
     /// pink. The simulator's appearance (light or dark) comes from the workflow input.
     @MainActor

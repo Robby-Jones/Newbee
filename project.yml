@@ -37,6 +37,8 @@ targets:
       - path: Newbee
       # Live Activity intents: compiled into the app AND the extension (perform() runs in the app).
       - path: LiveActivityIntents
+      # Home Screen widget views: drawn by the extension, and by the app for review screenshots.
+      - path: HomeWidget
     dependencies:
       - package: NewbeeKit
       - package: NewbeeShared
@@ -102,6 +104,7 @@ targets:
     sources:
       - path: NewbeeWidgets
       - path: LiveActivityIntents
+      - path: HomeWidget
     dependencies:
       - package: NewbeeKit
       - package: NewbeeShared

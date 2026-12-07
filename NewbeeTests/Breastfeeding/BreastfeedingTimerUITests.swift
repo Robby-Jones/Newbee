@@ -189,6 +189,25 @@ struct FeedingSessionUIModelTests {
         #expect(controller.activeSession != nil)
     }
 
+    @Test func discardOnTheSummaryThrowsTheFeedAwayAndCanBeUndone() throws {
+        model.openTimer()
+        model.tapSide(.left)
+        clock.advance(120)
+        model.endSession()
+        let id = try #require(model.completedSummary?.id)
+        #expect(controller.lastCompletedSession?.id == id)
+
+        model.discardEndedFeed()
+        #expect(controller.lastCompletedSession?.id != id)
+        #expect(controller.activeSession == nil)
+        #expect(model.completedSummary == nil)
+        #expect(model.isTimerPresented == false)
+        #expect(model.toast != nil)
+
+        model.undo()
+        #expect(controller.lastCompletedSession?.id == id)
+    }
+
     @Test func expiredToastNoLongerUndoes() throws {
         model.tapSide(.left)
         model.discardSession()

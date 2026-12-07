@@ -81,6 +81,8 @@ struct NewbeeApp: App {
                     } else if phase == .background {
                         // Sends what was just logged before iOS suspends the app.
                         dependencies.cloudEngine?.sendBeforeSuspending()
+                        // Picks up a new baby name on the Home Screen widget.
+                        dependencies.homeWidget?.settingsDidChange()
                     }
                 }
                 // Re-draws the since-last-feed count from the newly chosen start or end.
@@ -90,6 +92,10 @@ struct NewbeeApp: App {
                 // Re-draws the Lock Screen Live Activity in the newly chosen color theme.
                 .onChange(of: dependencies.preferences.colorTheme) {
                     Task { await dependencies.sessionManager.reload() }
+                }
+                // Settings → Appearance → Mode: the Home Screen widget follows it.
+                .onChange(of: dependencies.preferences.appearance) {
+                    dependencies.homeWidget?.settingsDidChange()
                 }
                 // Settings → Appearance → Live Activity: re-draws it in the newly picked color.
                 .onChange(of: dependencies.preferences.liveActivityColor) {

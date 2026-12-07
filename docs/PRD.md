@@ -72,7 +72,7 @@ Roughly in order of value:
 1. ~~**iCloud sync (CloudKit) and caregiver sharing.**~~ Done after v1: own sync layer on `CKSyncEngine` with a zone-wide `CKShare` (`ICLOUD_SYNC.md`), and **On-Call Shift** on top: one parent on call for the night, reminders only on their phone, a "While you slept" summary for the other (`NIGHT_SHIFT.md`).
 2. **Pumping sessions**, with left and right volume and duration. The model already supports this.
 3. **Combination and supplementary feeds**, meaning breast followed by a top-up bottle in one feeding. The model already supports this.
-4. **Home Screen and Lock Screen widgets** (time since last feed, last side) plus a **Control Center control** to start a feed (`ControlWidget`, available on our iOS 18 floor).
+4. **Home Screen and Lock Screen widgets** (time since last feed, last side) plus a **Control Center control** to start a feed (`ControlWidget`, available on our iOS 18 floor). Home Screen widget done (small, `LIVE_ACTIVITIES.md` §10); Lock Screen widgets and the Control Center control are still open.
 5. **Siri and Shortcuts**: "Start feeding on the left", "Log 90 mL formula". The App Intents built for the Live Activity make this cheap.
 6. **Apple Watch**: Live Activities already appear in the watchOS Smart Stack. A full watch app comes later.
 7. **Multiple babies (twins)**. The model is ready; this needs a baby switcher in the UI.

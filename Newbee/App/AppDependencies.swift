@@ -49,6 +49,9 @@ final class AppDependencies {
     let cloudSharing: CloudSharing?
     /// Who is on duty tonight (docs/NIGHT_SHIFT.md).
     let nightShift: NightShiftModel
+    /// Keeps the Home Screen widget in step with the feeds. `nil` for in-memory stores
+    /// (previews, UI and integration tests), which have no widget to feed.
+    let homeWidget: HomeWidgetSync?
 
     init(
         clock: any AppClock = SystemClock(),
@@ -195,11 +198,39 @@ final class AppDependencies {
         (activity as? LiveActivityCoordinator)?.startingSide = { [preferences] in
             preferences.startingSide
         }
+        // The Home Screen widget hears about every change the Live Activity does, so it wraps
+        // the Live Activity's sync (only for the real store: the widget reads the App Group).
+        var homeWidget: HomeWidgetSync?
+        if isAppStore, let store = HomeWidgetStore.appGroup {
+            let widget = HomeWidgetSync(wrapping: activity, store: store)
+            widget.babyName = { [container] in
+                guard let context = container?.mainContext else { return "" }
+                return Baby.primary(in: context)?.name ?? ""
+            }
+            widget.countFrom = { [preferences] in preferences.reminders.basis }
+            widget.theme = { [preferences] in preferences.colorTheme }
+            widget.appearance = { [preferences] in
+                switch preferences.appearance {
+                case .system: .system
+                case .light: .light
+                case .dark: .dark
+                }
+            }
+            homeWidget = widget
+        }
+        self.homeWidget = homeWidget
         // Bottles too: the Live Activity counts from the latest feed of either kind.
         let manager = FeedingSessionManager(
-            repository: repository, clock: clock, liveActivity: activity, reminders: reminders, bottles: bottleRepository
+            repository: repository, clock: clock, liveActivity: homeWidget ?? activity, reminders: reminders, bottles: bottleRepository
         )
         manager.startingSide = preferences.startingSide
+        // The widget redraws as soon as a change is saved, without waiting for the reminders
+        // and the Live Activity, so it's current when the parent goes back to the Home Screen.
+        if let widgetSync = homeWidget ?? (activity as? HomeWidgetSync) {
+            manager.feedsWillSync = { [weak widgetSync] snapshot, lastBottle in
+                widgetSync?.update(snapshot, lastBottle: lastBottle)
+            }
+        }
         recoveryPolicy = policy
         self.liveActivity = activity
         sessionManager = manager

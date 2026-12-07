@@ -53,9 +53,9 @@ struct RootView: View {
         // First launch only (docs/UX_SPEC.md §3.1).
         .onboardingPresentation()
         .preferredColorScheme(preferences?.appearance.colorScheme)
-        // The "+" on the Live Activity's since-last-feed count.
+        // The "+" on the Live Activity's since-last-feed count, and the Home Screen widget.
         .onOpenURL { url in
-            if url == NewbeeLink.home { selection = .home }
+            handleLink(url)
         }
         .environment(sessionModel)
         .environment(bottleModel)
@@ -64,6 +64,21 @@ struct RootView: View {
         .bottleLogPresentation(bottleModel)
         .pumpLogPresentation(pumpModel)
         .sharingNoticePresentation()
+    }
+}
+
+extension RootView {
+    /// A `newbee://` link: the Live Activity's "+" and a tap on the Home Screen widget. Each one
+    /// lands on Home, under the timer when it opens one.
+    func handleLink(_ url: URL) {
+        guard let destination = NewbeeLink.destination(of: url) else { return }
+        selection = .home
+        switch destination {
+        case .home:
+            break
+        case .timer:
+            sessionModel?.openTimer()
+        }
     }
 }
 

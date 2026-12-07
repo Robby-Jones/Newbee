@@ -132,6 +132,22 @@ final class FeedingSessionUIModel {
         }
     }
 
+    /// The Feed saved summary's Discard: throws away the feed that was just ended and closes the
+    /// timer, with undo.
+    func discardEndedFeed() {
+        guard let summary = completedSummary else { return }
+        do {
+            let deleted = try controller.deleteCompleted(sessionID: summary.id)
+            completedSummary = nil
+            isTimerPresented = false
+            errorMessage = nil
+            feedback = FeedbackEvent(kind: .light)
+            showUndo(String(localized: "Feed discarded"), restoring: deleted)
+        } catch {
+            fail(error)
+        }
+    }
+
     // MARK: - Recovery
 
     func recoveryKeepGoing() {
