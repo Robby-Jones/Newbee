@@ -80,7 +80,7 @@ struct NewbeeApp: App {
                         dependencies.cloudEngine?.appBecameActive()
                     } else if phase == .background {
                         // Sends what was just logged before iOS suspends the app.
-                        Task { await dependencies.cloudEngine?.sendNow() }
+                        dependencies.cloudEngine?.sendBeforeSuspending()
                         // Picks up a new baby name on the Home Screen widget.
                         dependencies.homeWidget?.settingsDidChange()
                     }

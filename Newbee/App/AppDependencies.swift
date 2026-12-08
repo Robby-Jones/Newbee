@@ -20,6 +20,9 @@ final class AppDependencies {
     let liveActivity: any LiveActivitySyncing
     /// The single owner of the active feeding session (docs/TIMER_ENGINE.md).
     let sessionManager: FeedingSessionManager
+    /// What Lock Screen and Dynamic Island buttons reach: `sessionManager`, then an iCloud send.
+    /// Kept here because `LiveActivityIntentRouter` holds it weakly.
+    let liveActivityButtons: LiveActivityButtons
     /// Launch, foreground and clock-change reconciliation.
     let recovery: RecoveryCoordinator
     /// Shared by recovery and the Live Activity's "Still feeding?" hint so both agree on thresholds.
@@ -231,6 +234,10 @@ final class AppDependencies {
         recoveryPolicy = policy
         self.liveActivity = activity
         sessionManager = manager
+        // A button may be all iOS woke the app for: the change goes to iCloud before it returns.
+        liveActivityButtons = LiveActivityButtons(manager: manager) { [engine] in
+            engine?.sendBeforeSuspending()
+        }
         recovery = RecoveryCoordinator(manager: manager, policy: policy)
     }
 
@@ -257,17 +264,15 @@ final class AppDependencies {
     /// background meanwhile (the parent locks the phone right after saving), or was only woken
     /// in the background for it.
     func withBackgroundTime(_ name: String, _ work: () async -> Void) async {
-        let task = UIApplication.shared.beginBackgroundTask(withName: name)
+        let time = BackgroundTime(name)
         await work()
-        if task != .invalid {
-            UIApplication.shared.endBackgroundTask(task)
-        }
+        time.end()
     }
 
-    /// Routes Lock Screen and Dynamic Island buttons to `sessionManager`. Called from
+    /// Routes Lock Screen and Dynamic Island buttons to `sessionManager`, then iCloud. Called from
     /// `NewbeeApp.init`, which runs even when iOS launches the app in the background just to
     /// perform a Live Activity intent (a view `.task` might never run then).
     func registerLiveActivityIntents() {
-        LiveActivityIntentRouter.register(sessionManager)
+        LiveActivityIntentRouter.register(liveActivityButtons)
     }
 }

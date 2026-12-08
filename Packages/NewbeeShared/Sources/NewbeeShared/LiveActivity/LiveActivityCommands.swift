@@ -12,7 +12,8 @@ public enum LiveActivityCommand: Hashable, Sendable {
     case end
 }
 
-/// Implemented by the app's `FeedingSessionManager`, the single owner of the active session.
+/// Implemented in the app by `LiveActivityButtons`, which forwards to `FeedingSessionManager` (the
+/// single owner of the active session) and then sends the change to iCloud.
 ///
 /// Contract:
 /// - If `sessionID` is not the active session, ignore the command (it came from a stale
