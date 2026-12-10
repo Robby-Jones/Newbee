@@ -707,21 +707,28 @@ private struct FeedRhythmCard: View {
         LinearGradient(colors: [NBColor.accent.opacity(0.5), NBColor.accent.opacity(0.04)], startPoint: .top, endPoint: .bottom)
     }
 
-    /// Moon in the early hours and sun at midday, drawn over the sky band.
+    /// Moon in the early hours and sun at midday, drawn over the sky band, each moved aside when
+    /// the "Busiest" tag would cover it.
     @ViewBuilder
     private func skyIcons(proxy: ChartProxy, plot: CGRect) -> some View {
-        if let moon = proxy.position(forX: 1.5) {
+        if let moon = proxy.position(forX: iconHour(1.5, else: 22.5)) {
             Image(systemName: "moon.stars.fill")
                 .font(.caption)
                 .foregroundStyle(Self.moonColor)
                 .position(x: plot.minX + moon, y: plot.minY + 14)
         }
-        if let sun = proxy.position(forX: 12.0) {
+        if let sun = proxy.position(forX: iconHour(12, else: 15)) {
             Image(systemName: "sun.max.fill")
                 .font(.caption)
                 .foregroundStyle(Self.sunColor)
                 .position(x: plot.minX + sun, y: plot.minY + 14)
         }
+    }
+
+    /// `hour`, or `other` when the "Busiest" tag sits within 3 hours of it.
+    private func iconHour(_ hour: Double, else other: Double) -> Double {
+        guard let stretch = report.busiestStretch, abs(Self.tagCenter(stretch) - hour) < 3 else { return hour }
+        return other
     }
 
     /// Roughly the readout's width, to keep it inside the chart at the edges.
