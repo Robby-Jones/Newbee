@@ -205,6 +205,24 @@ public struct InsightsReport: Sendable, Hashable {
     public var longestInterval: TimeInterval? { intervals.map(\.length).max() }
     public var isEmpty: Bool { entries.isEmpty }
 
+    /// Average feeds a day that started in each clock hour (`feedsByHour` over tracked days).
+    public var feedsPerDayByHour: [Double] {
+        feedsByHour.map { Double($0) / trackedDays }
+    }
+
+    /// `feedsPerDayByHour` blended with two hours each side (wrapping past midnight), for the
+    /// "When feeds happen" curve. Keeps the same total, so the curve's area still means feeds a day.
+    public var feedRhythm: [Double] {
+        let weights: [Double] = [1, 3, 5, 3, 1]
+        let total = weights.reduce(0, +)
+        let perHour = feedsPerDayByHour
+        return (0..<24).map { hour in
+            weights.enumerated().reduce(0) { sum, item in
+                sum + item.element * perHour[(hour + item.offset - weights.count / 2 + 24) % 24]
+            } / total
+        }
+    }
+
     /// The busiest few hours of the day, wrapping past midnight; the earliest one on a tie.
     /// `nil` with no feeds.
     public var busiestStretch: BusiestStretch? {

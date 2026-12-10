@@ -266,6 +266,21 @@ struct InsightsReportTests {
         #expect(InsightsReport(entries: [], range: .week, now: at(12), calendar: utc).busiestStretch == nil)
     }
 
+    @Test func feedRhythmAveragesPerDayAndSmoothsAcrossMidnight() {
+        // Two feeds at 11 PM over a 7-day range with every day tracked.
+        let entries = [breast(at(23.2, day: -1), left: 600, right: 0), bottle(at(23.6, day: -2), ml: 60)]
+        let report = InsightsReport(entries: entries, range: .week, now: at(12), calendar: utc)
+        let perDay = 2 / report.trackedDays
+        #expect(abs(report.feedsPerDayByHour[23] - perDay) < 0.000_1)
+        let rhythm = report.feedRhythm
+        #expect(rhythm.count == 24)
+        // Same total as the raw hours, spread over 9 PM to 1 AM, peaking at 11 PM.
+        #expect(abs(rhythm.reduce(0, +) - perDay) < 0.000_1)
+        #expect(rhythm.firstIndex(of: rhythm.max()!) == 23)
+        #expect(rhythm[1] > 0 && rhythm[21] > 0)
+        #expect(rhythm[2] == 0 && rhythm[20] == 0)
+    }
+
     @Test func busiestStretchWrapsPastMidnight() {
         let entries = [breast(at(23.5, day: -1), left: 600, right: 0), breast(at(0.5), left: 600, right: 0), bottle(at(1.5), ml: 60)]
         let report = InsightsReport(entries: entries, range: .week, now: at(12), calendar: utc)
