@@ -5,7 +5,7 @@ import SwiftData
 import SwiftUI
 
 /// Feeding trends (docs/UX_SPEC.md §3.8): feeds per day, intervals, breast side balance, bottle
-/// volume and a time-of-day heatmap, each with a one-line plain summary that compares with the
+/// volume and when in the day feeds happen, each with a one-line plain summary that compares with the
 /// previous period. Everything follows the range picker.
 struct InsightsView: View {
     @State private var range: InsightsRange = .week
@@ -112,7 +112,7 @@ private struct InsightsContent: View {
                         PumpingCard(pumping: pumping, bottledBreastMilkML: report.bottle.breastMilkML, unit: pumpModel?.unit ?? unit)
                     }
                     if range != .day, !report.isEmpty {
-                        HeatmapCard(report: report)
+                        FeedTimesCard(report: report)
                     }
                     if report.isSparse {
                         SparseNote()
@@ -573,55 +573,98 @@ private struct PumpingCard: View {
     }
 }
 
-/// 5. Hour-of-day × day heatmap.
-private struct HeatmapCard: View {
+/// 5. When feeds happen: average feeds in each hour of the day across the range, with the busiest
+/// three hours lit up and night hours shaded.
+private struct FeedTimesCard: View {
     let report: InsightsReport
 
+    /// Hours shaded as night: 9 PM to 6 AM.
+    private static let nights: [ClosedRange<Double>] = [0...6, 21...24]
+
     var body: some View {
+        let perDay = report.feedsByHour.map { Double($0) / report.trackedDays }
+        let tallest = max(perDay.max() ?? 0, 0.1)
+        // Room above the tallest bar for the "Busiest" tag.
+        let top = tallest * 1.32
+        let stretch = report.busiestStretch
         InsightCard(title: "When feeds happen", summary: summary) {
-            let days = Array(Set(report.heatmap.map(\.day))).sorted()
-            let maxCount = max(1, report.heatmap.map(\.count).max() ?? 1)
-            VStack(alignment: .leading, spacing: NBSpacing.xs) {
-                Canvas { context, size in
-                    let rows = CGFloat(max(1, days.count))
-                    let cellWidth = size.width / 24
-                    let cellHeight = size.height / rows
-                    let index = Dictionary(uniqueKeysWithValues: days.enumerated().map { ($1, $0) })
-                    for cell in report.heatmap {
-                        guard let row = index[cell.day] else { continue }
-                        let rect = CGRect(x: CGFloat(cell.hour) * cellWidth, y: CGFloat(row) * cellHeight, width: cellWidth, height: cellHeight)
-                            .insetBy(dx: 0.75, dy: 0.75)
-                        let strength = cell.count == 0 ? 0.06 : 0.25 + 0.75 * Double(cell.count) / Double(maxCount)
-                        context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(NBColor.accent.opacity(strength)))
-                    }
+            Chart {
+                ForEach(Self.nights, id: \.lowerBound) { night in
+                    RectangleMark(
+                        xStart: .value("Night starts", night.lowerBound),
+                        xEnd: .value("Night ends", night.upperBound),
+                        yStart: .value("Bottom", 0.0),
+                        yEnd: .value("Top", top)
+                    )
+                    .foregroundStyle(NBColor.secondaryText.opacity(0.1))
                 }
-                .frame(height: min(220, CGFloat(days.count) * 10 + 4))
-                HStack {
-                    ForEach([0, 6, 12, 18], id: \.self) { hour in
-                        Text(IntervalsCard.hourLabel(hour))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                ForEach(0..<24, id: \.self) { hour in
+                    RectangleMark(
+                        xStart: .value("Hour", Double(hour) + 0.14),
+                        xEnd: .value("Hour ends", Double(hour) + 0.86),
+                        yStart: .value("Bottom", 0.0),
+                        yEnd: .value("Feeds a day", perDay[hour])
+                    )
+                    .cornerRadius(3)
+                    .foregroundStyle(NBColor.accent.opacity(stretch?.contains(hour: hour) == true ? 1 : 0.38))
                 }
-                .font(.caption2)
-                .foregroundStyle(NBColor.secondaryText)
-                Text("Each row is a day (oldest at the top), each column an hour.")
-                    .font(.caption)
-                    .foregroundStyle(NBColor.secondaryText)
+                if let stretch {
+                    PointMark(x: .value("Busiest", Self.tagCenter(stretch)), y: .value("Tag", tallest * 1.17))
+                        .symbolSize(0)
+                        .foregroundStyle(.clear)
+                        // A fixed y scale and no vertical overflow handling: see `BarTotalMark`.
+                        .annotation(position: .overlay, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                            BusiestTag()
+                        }
+                }
             }
+            .chartXScale(domain: 0...24)
+            .chartYScale(domain: 0...top)
+            .chartYAxis(.hidden)
+            .chartXAxis {
+                AxisMarks(values: [0.0, 6, 12, 18, 24]) { value in
+                    AxisValueLabel {
+                        if let hour = value.as(Double.self) { Text(IntervalsCard.hourLabel(Int(hour))) }
+                    }
+                }
+            }
+            .frame(height: 160)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(summary)
+            Text("Average feeds in each hour of the day. Shaded hours are night.")
+                .font(.caption)
+                .foregroundStyle(NBColor.secondaryText)
         }
     }
 
+    /// The middle of the stretch on the 0–24 axis. A stretch past midnight (11 PM–2 AM) has most of
+    /// its hours after midnight, so its tag sits there.
+    static func tagCenter(_ stretch: BusiestStretch) -> Double {
+        let center = Double(stretch.startHour) + Double(BusiestStretch.length) / 2
+        return center > 24 ? center - 24 : center
+    }
+
+    /// "Busiest stretch: 8 PM to 11 PM, about 2.6 feeds a day in that window."
     private var summary: String {
-        var byHour = Array(repeating: 0, count: 24)
-        for cell in report.heatmap { byHour[cell.hour] += cell.count }
-        // The busiest 3-hour window, wrapping past midnight.
-        let windows = (0..<24).map { start in (start, (0..<3).reduce(0) { $0 + byHour[(start + $1) % 24] }) }
-        guard let best = windows.max(by: { $0.1 < $1.1 }), best.1 > 0 else { return "" }
-        let from = IntervalsCard.hourLabel(best.0)
-        let to = IntervalsCard.hourLabel((best.0 + 3) % 24)
-        return String(localized: "Busiest stretch: \(from) to \(to).")
+        guard let stretch = report.busiestStretch else { return "" }
+        let from = IntervalsCard.hourLabel(stretch.startHour)
+        let to = IntervalsCard.hourLabel(stretch.endHour)
+        let perDay = (Double(stretch.feedCount) / report.trackedDays).formatted(.number.precision(.fractionLength(1)))
+        return String(localized: "Busiest stretch: \(from) to \(to), about \(perDay) feeds a day in that window.")
+    }
+}
+
+/// The pill above the busiest stretch.
+private struct BusiestTag: View {
+    var body: some View {
+        Text("Busiest")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(NBColor.card)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(NBColor.accent, in: Capsule())
     }
 }
 

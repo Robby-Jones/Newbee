@@ -154,9 +154,9 @@ struct DaylightSavingInsightsTests {
         #expect(report.buckets.count == 7)
         #expect(report.buckets.allSatisfy { newYork.startOfDay(for: $0.start) == $0.start })
         #expect(report.buckets.first { $0.start == ny(11, 1, 0) }?.feedCount == 1)
-        // The heatmap has 24 hour rows on the 25-hour day too: both 01:00 hours share one row.
-        #expect(report.heatmap.filter { $0.day == ny(11, 1, 0) }.count == 24)
-        #expect(report.heatmap.first { $0.day == ny(11, 1, 0) && $0.hour == 23 }?.count == 1)
+        // Hour-of-day counts stay 24 on the 25-hour day: both 01:00 hours share one slot.
+        #expect(report.feedsByHour.count == 24)
+        #expect(report.feedsByHour[23] == 1)
     }
 
     @Test func todayVsYesterdayUsesTheSameClockTimeAfterSpringForward() {

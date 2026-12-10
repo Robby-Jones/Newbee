@@ -269,7 +269,7 @@ preview.
   2. Intervals: avg / shortest / longest + scatter of intervals by time of day.
   3. Breastfeeding: avg session, avg L vs R, L/R distribution (donut).
   4. Bottle: daily volume (stacked bar breast milk vs formula), avg bottle.
-  5. Activity heatmap (hour-of-day × day).
+  5. When feeds happen: average feeds in each hour of the day, busiest 3-hour stretch highlighted, night hours shaded.
 - Comparisons with the previous period are part of each card's one-line summary. The former
   "Compared with before" card was removed: it ignored the range picker and repeated the Feeds
   card and Home's Today tiles.
