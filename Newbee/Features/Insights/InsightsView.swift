@@ -3,6 +3,7 @@ import NewbeeKit
 import NewbeeShared
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// Feeding trends (docs/UX_SPEC.md §3.8): feeds per day, intervals, breast side balance, bottle
 /// volume and when in the day feeds happen, each with a one-line plain summary that compares with the
@@ -621,18 +622,16 @@ private struct FeedRhythmCard: View {
                             .contentShape(Rectangle())
                             .frame(width: plot.width, height: plot.height)
                             .position(x: plot.midX, y: plot.midY)
-                            // Press and hold first, so a plain swipe still scrolls the page.
+                            // A UIKit press-and-hold: it reacts on the first touch (the SwiftUI
+                            // long-press-then-drag sometimes missed it inside the scroll view), and
+                            // a plain swipe still scrolls the page.
                             .gesture(
-                                LongPressGesture(minimumDuration: 0.25)
-                                    .sequenced(before: DragGesture(minimumDistance: 0))
-                                    .onChanged { value in
-                                        guard case .second(true, let drag?) = value else { return }
-                                        scrubX = proxy.value(atX: drag.location.x, as: Double.self).map { min(24, max(0, $0)) }
-                                    }
-                                    .onEnded { _ in scrubX = nil }
+                                ScrubGesture { location in
+                                    scrubX = location.flatMap { proxy.value(atX: $0.x, as: Double.self) }.map { min(24, max(0, $0)) }
+                                }
                             )
                         if let scrubX, let scrubHour, let x = proxy.position(forX: scrubX) {
-                            ScrubReadout(hour: scrubHour, perDay: report.feedsPerDayByHour[scrubHour])
+                            ScrubReadout(hour: scrubHour, share: Self.share(report.feedsByHour[scrubHour], of: report.entries.count))
                                 .fixedSize()
                                 .position(
                                     x: Self.clamped(plot.minX + x, width: Self.readoutWidth, in: plot),
@@ -795,13 +794,18 @@ private struct FeedRhythmCard: View {
     private static let moonColor = Color(light: 0x5B67B0, dark: 0xB9C6F5)
     private static let sunColor = Color(light: 0xD08A12, dark: 0xF2C14E)
 
-    /// "Busiest stretch: 8 PM to 11 PM, about 2.6 feeds a day in that window."
+    /// "Busiest stretch: 8 PM to 11 PM, with 34% of feeds."
     private var summary: String {
         guard let stretch = report.busiestStretch else { return "" }
         let from = IntervalsCard.hourLabel(stretch.startHour)
         let to = IntervalsCard.hourLabel(stretch.endHour)
-        let perDay = (Double(stretch.feedCount) / report.trackedDays).formatted(.number.precision(.fractionLength(1)))
-        return String(localized: "Busiest stretch: \(from) to \(to), about \(perDay) feeds a day in that window.")
+        let share = Self.share(stretch.feedCount, of: report.entries.count)
+        return String(localized: "Busiest stretch: \(from) to \(to), with \(share) of feeds.")
+    }
+
+    /// "34%": `count` out of `total`, whole percent.
+    static func share(_ count: Int, of total: Int) -> String {
+        (Double(count) / Double(max(total, 1))).formatted(.percent.precision(.fractionLength(0)))
     }
 }
 
@@ -814,16 +818,37 @@ extension FeedRhythmCard {
     }
 }
 
-/// Below the chart while scrubbing: "9–10 PM · 1.4 feeds a day".
+/// Press and hold, then slide: reports the touch point while held (in the attached view's own
+/// coordinates) and `nil` on release. UIKit's long press starts on the first touch even inside a
+/// scroll view, and fails (letting the page scroll) if the finger moves before it fires.
+private struct ScrubGesture: UIGestureRecognizerRepresentable {
+    let onChange: (CGPoint?) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.2
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began, .changed:
+            onChange(context.converter.localLocation)
+        default:
+            onChange(nil)
+        }
+    }
+}
+
+/// Below the chart while scrubbing: "9 PM–10 PM · 12% of feeds".
 private struct ScrubReadout: View {
     let hour: Int
-    let perDay: Double
+    let share: String
 
     var body: some View {
         let from = IntervalsCard.hourLabel(hour)
         let to = IntervalsCard.hourLabel((hour + 1) % 24)
-        let average = perDay.formatted(.number.precision(.fractionLength(1)))
-        Text("\(from)–\(to) · \(average) feeds a day")
+        Text("\(from)–\(to) · \(share) of feeds")
             .font(.caption.weight(.semibold).monospacedDigit())
             .foregroundStyle(.primary)
             .lineLimit(1)
