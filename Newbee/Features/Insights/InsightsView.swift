@@ -296,7 +296,8 @@ private struct IntervalsCard: View {
                 values: rhythm.map { $0.map { $0 / 3_600 } },
                 highlight: Self.longestStretch(rhythm),
                 tag: "Longest gaps",
-                summary: summary
+                summary: summary,
+                zeroBased: false
             ) { hour in
                 guard let gap = rhythm[hour] else { return String(localized: "\(RhythmChart.hourSpan(hour)) · no feeds") }
                 return String(localized: "\(RhythmChart.hourSpan(hour)) · about \(DurationText.short(gap)) apart")
@@ -731,6 +732,9 @@ private struct RhythmChart: View {
     let tag: LocalizedStringKey
     /// VoiceOver reads this for the whole chart.
     let summary: String
+    /// The curve's floor at 0 (shares of feeds). `false` starts it a little below the lowest
+    /// value, so differences in gap length stay visible instead of flattening near the top.
+    var zeroBased = true
     let readout: (Int) -> String
 
     /// The hour under the finger while scrubbing (0–24, fractional).
@@ -739,16 +743,18 @@ private struct RhythmChart: View {
     var body: some View {
         let points = Self.curvePoints(values)
         let tallest = max(points.map(\.value).max() ?? 0, 0.1)
+        let lowest = points.map(\.value).min() ?? 0
+        let floor = zeroBased ? 0 : max(0, lowest - max(tallest - lowest, tallest * 0.1) * 0.8)
         // Room above the curve for the tag.
-        let top = tallest * 1.35
+        let top = tallest + (tallest - floor) * 0.35
         let scrubHour = scrubX.map { min(23, max(0, Int($0))) }
         Chart {
-            highlightBand(top: top)
-            curve(points)
-            tagOrScrub(tallest: tallest, points: points)
+            highlightBand(floor: floor, top: top)
+            curve(points, floor: floor)
+            tagOrScrub(tagY: tallest + (tallest - floor) * 0.2, points: points)
         }
         .chartXScale(domain: 0...24)
-        .chartYScale(domain: 0...top)
+        .chartYScale(domain: floor...top)
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: [0.0, 6, 12, 18, 24]) { value in
@@ -785,13 +791,13 @@ private struct RhythmChart: View {
     // Split out of `body` to keep the chart quick to type-check.
 
     @ChartContentBuilder
-    private func highlightBand(top: Double) -> some ChartContent {
+    private func highlightBand(floor: Double, top: Double) -> some ChartContent {
         if let highlight {
             ForEach(Self.spans(of: highlight), id: \.lowerBound) { span in
                 RectangleMark(
                     xStart: .value("Highlight starts", span.lowerBound),
                     xEnd: .value("Highlight ends", span.upperBound),
-                    yStart: .value("Bottom", 0.0),
+                    yStart: .value("Bottom", floor),
                     yEnd: .value("Top", top)
                 )
                 .foregroundStyle(Self.highlightShade)
@@ -800,9 +806,9 @@ private struct RhythmChart: View {
     }
 
     @ChartContentBuilder
-    private func curve(_ points: [CurvePoint]) -> some ChartContent {
+    private func curve(_ points: [CurvePoint], floor: Double) -> some ChartContent {
         ForEach(points) { point in
-            AreaMark(x: .value("Hour", point.hour), y: .value("Value", point.value))
+            AreaMark(x: .value("Hour", point.hour), yStart: .value("Floor", floor), yEnd: .value("Value", point.value))
                 .interpolationMethod(.monotone)
                 .foregroundStyle(Self.areaFill)
             LineMark(x: .value("Hour", point.hour), y: .value("Value", point.value))
@@ -814,7 +820,7 @@ private struct RhythmChart: View {
 
     /// The tag, or while scrubbing the line and a dot on the curve instead.
     @ChartContentBuilder
-    private func tagOrScrub(tallest: Double, points: [CurvePoint]) -> some ChartContent {
+    private func tagOrScrub(tagY: Double, points: [CurvePoint]) -> some ChartContent {
         if let scrubX {
             RuleMark(x: .value("Selected", scrubX))
                 .lineStyle(StrokeStyle(lineWidth: 1.5))
@@ -823,7 +829,7 @@ private struct RhythmChart: View {
                 .symbolSize(70)
                 .foregroundStyle(NBColor.accent)
         } else if let highlight {
-            PointMark(x: .value("Tag", Self.tagCenter(highlight)), y: .value("Tag", tallest * 1.2))
+            PointMark(x: .value("Tag", Self.tagCenter(highlight)), y: .value("Tag", tagY))
                 .symbolSize(0)
                 .foregroundStyle(.clear)
                 // A fixed y scale and no vertical overflow handling: see `BarTotalMark`.
