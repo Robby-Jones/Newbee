@@ -183,6 +183,9 @@ private struct SparseNote: View {
 private struct FeedsCard: View {
     let report: InsightsReport
 
+    /// The bar held under the finger.
+    @State private var selected: Date?
+
     var body: some View {
         let unit: Calendar.Component = report.range == .day ? .hour : .day
         // Per tracked day, matching the summary above the chart.
@@ -203,7 +206,8 @@ private struct FeedsCard: View {
             .chartForegroundStyleScale([String(localized: "Breast"): NBColor.chartBreast, String(localized: "Bottle"): NBColor.bottleBreastMilk])
             .chartYScale(domain: 0...BarLabels.axisTop(tallest: tallest))
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
-            .dateAxis(for: report)
+            .softPlot()
+            .dateAxis(starts: report.buckets.map(\.start), range: report.range, selection: $selected, readout: readout)
             .frame(height: 180)
             .accessibilityLabel(summary)
         }
@@ -212,8 +216,11 @@ private struct FeedsCard: View {
     @ChartContentBuilder
     private func bars(_ bucket: InsightsBucket, unit: Calendar.Component, density: BarLabels.Density, tallest: Double) -> some ChartContent {
         let segments = [Double(bucket.breastCount), Double(bucket.bottleCount)]
+        let opacity = BarReadout.opacity(bucket.start, selected: selected)
         BarMark(x: .value("Time", bucket.start, unit: unit), y: .value("Feeds", bucket.breastCount))
             .foregroundStyle(by: .value("Kind", String(localized: "Breast")))
+            .cornerRadius(BarReadout.cornerRadius)
+            .opacity(opacity)
             .annotation(position: .overlay) {
                 if BarLabels.showsSegmentLabel(segments[0], in: segments, tallest: tallest, density: density) {
                     SegmentValueLabel(text: "\(bucket.breastCount)", density: density, color: .white)
@@ -221,6 +228,8 @@ private struct FeedsCard: View {
             }
         BarMark(x: .value("Time", bucket.start, unit: unit), y: .value("Feeds", bucket.bottleCount))
             .foregroundStyle(by: .value("Kind", String(localized: "Bottle")))
+            .cornerRadius(BarReadout.cornerRadius)
+            .opacity(opacity)
             .annotation(position: .overlay) {
                 if BarLabels.showsSegmentLabel(segments[1], in: segments, tallest: tallest, density: density) {
                     SegmentValueLabel(text: "\(bucket.bottleCount)", density: density, color: NBColor.onSide)
@@ -228,7 +237,19 @@ private struct FeedsCard: View {
             }
         if bucket.feedCount > 0 {
             BarTotalMark(x: .value("Time", bucket.start, unit: unit), y: .value("Feeds", bucket.feedCount), text: "\(bucket.feedCount)", density: density)
+                .opacity(opacity)
         }
+    }
+
+    /// "Tue, Dec 9 · 9 feeds · 6 breast, 3 bottle".
+    private func readout(_ start: Date) -> String {
+        let when = BarReadout.when(start, range: report.range)
+        guard let bucket = report.buckets.first(where: { $0.start == start }), bucket.feedCount > 0 else {
+            return String(localized: "\(when) · no feeds")
+        }
+        let feeds = BarReadout.feeds(bucket.feedCount)
+        guard bucket.breastCount > 0, bucket.bottleCount > 0 else { return "\(when) · \(feeds)" }
+        return String(localized: "\(when) · \(feeds) · \(bucket.breastCount) breast, \(bucket.bottleCount) bottle")
     }
 
     private var summary: String {
@@ -259,7 +280,7 @@ private struct FeedsCard: View {
     }
 }
 
-/// 2. Intervals: average / shortest / longest, and a scatter by time of day.
+/// 2. Intervals: average / shortest / longest, and the average gap through the day as a curve.
 private struct IntervalsCard: View {
     let report: InsightsReport
 
@@ -270,47 +291,37 @@ private struct IntervalsCard: View {
                 MiniStat(value: report.shortestInterval.map(DurationText.short) ?? "–", label: String(localized: "shortest"))
                 MiniStat(value: report.longestInterval.map(DurationText.short) ?? "–", label: String(localized: "longest"))
             }
-            Chart(report.intervals) { interval in
-                PointMark(
-                    x: .value("Time of day", Self.hourOfDay(interval.at)),
-                    y: .value("Hours since previous", interval.length / 3_600)
-                )
-                .foregroundStyle(NBColor.accent.opacity(0.8))
-                .symbolSize(30)
+            let rhythm = report.intervalRhythm()
+            RhythmChart(
+                values: rhythm.map { $0.map { $0 / 3_600 } },
+                highlight: Self.longestStretch(rhythm),
+                tag: "Longest gaps",
+                summary: summary
+            ) { hour in
+                guard let gap = rhythm[hour] else { return String(localized: "\(RhythmChart.hourSpan(hour)) · no feeds") }
+                return String(localized: "\(RhythmChart.hourSpan(hour)) · about \(DurationText.short(gap)) apart")
             }
-            .chartXScale(domain: 0...24)
-            .chartXAxis {
-                AxisMarks(values: [0.0, 6, 12, 18, 24]) { value in
-                    AxisGridLine()
-                    AxisValueLabel {
-                        if let hour = value.as(Double.self) { Text(Self.hourLabel(Int(hour))) }
-                    }
-                }
-            }
-            .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
-                    AxisGridLine()
-                    AxisValueLabel {
-                        if let hours = value.as(Double.self) { Text("\(hours.formatted(.number.precision(.fractionLength(0...1)))) h") }
-                    }
-                }
-            }
-            .frame(height: 160)
-            .accessibilityLabel(summary)
-            Text("Each dot is a feed: when it started, and how long after the previous one.")
+            Text("The higher the curve, the longer the gap before feeds that started then. Press and hold to see each hour.")
                 .font(.caption)
                 .foregroundStyle(NBColor.secondaryText)
         }
     }
 
-    private var summary: String {
-        guard let average = report.averageInterval else { return "" }
-        return String(localized: "Feeds started about \(DurationText.short(average)) apart on average.")
+    /// The three hours around the longest average gap, for the "Longest gaps" tag.
+    static func longestStretch(_ rhythm: [TimeInterval?]) -> BusiestStretch? {
+        let peak = rhythm.indices.compactMap { hour in rhythm[hour].map { (hour, $0) } }.max { $0.1 < $1.1 }
+        return peak.map { BusiestStretch(startHour: ($0.0 + 23) % 24, feedCount: 0) }
     }
 
-    static func hourOfDay(_ date: Date, calendar: Calendar = .current) -> Double {
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
+    /// "Feeds started about 2 h 40 min apart on average, with the longest gaps around 2 AM."
+    private var summary: String {
+        guard let average = report.averageInterval else { return "" }
+        let apart = DurationText.short(average)
+        guard let longest = Self.longestStretch(report.intervalRhythm()) else {
+            return String(localized: "Feeds started about \(apart) apart on average.")
+        }
+        let around = IntervalsCard.hourLabel((longest.startHour + 1) % 24)
+        return String(localized: "Feeds started about \(apart) apart on average, with the longest gaps around \(around).")
     }
 
     /// "12 AM", "6 AM", "12 PM" (or "00", "06" in 24-hour locales).
@@ -324,26 +335,30 @@ private struct IntervalsCard: View {
 private struct BreastCard: View {
     let report: InsightsReport
 
+    /// The side held under the finger on the ring.
+    @State private var heldSide: Side?
+
     var body: some View {
         let breast = report.breast
         InsightCard(title: "Breastfeeding", summary: summary) {
             HStack(alignment: .center, spacing: NBSpacing.l) {
                 Chart {
-                    SectorMark(angle: .value("Time", breast.totalLeft), innerRadius: .ratio(0.62), angularInset: 1.5)
-                        .foregroundStyle(NBColor.left)
-                    SectorMark(angle: .value("Time", breast.totalRight), innerRadius: .ratio(0.62), angularInset: 1.5)
-                        .foregroundStyle(NBColor.right)
+                    sector(.left, breast.totalLeft)
+                    sector(.right, breast.totalRight)
                 }
-                .chartBackground { _ in
-                    if let share = breast.leftShare {
-                        VStack(spacing: 0) {
-                            Text("L \(Int((share * 100).rounded()))%")
-                            Text("R \(100 - Int((share * 100).rounded()))%")
+                .chartBackground { _ in ringCenter(breast) }
+                .chartOverlay { proxy in
+                    GeometryReader { geometry in
+                        if let plotFrame = proxy.plotFrame {
+                            let plot = geometry[plotFrame]
+                            ScrubArea(plot: plot) { location in
+                                heldSide = location.flatMap { Self.side(at: $0, in: plot.size, leftShare: breast.leftShare) }
+                            }
                         }
-                        .font(.caption.weight(.semibold).monospacedDigit())
                     }
                 }
                 .frame(width: 110, height: 110)
+                .sensoryFeedback(.selection, trigger: heldSide)
                 .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: NBSpacing.s) {
@@ -357,7 +372,55 @@ private struct BreastCard: View {
                         .foregroundStyle(NBColor.secondaryText)
                 }
             }
+            Text("Press and hold the ring to see each side's total time.")
+                .font(.caption)
+                .foregroundStyle(NBColor.secondaryText)
         }
+    }
+
+    /// One side of the ring; the held side grows and the other fades back.
+    private func sector(_ side: Side, _ time: TimeInterval) -> some ChartContent {
+        SectorMark(
+            angle: .value("Time", time),
+            innerRadius: .ratio(0.62),
+            outerRadius: .ratio(heldSide == side ? 1 : 0.9),
+            angularInset: 1.5
+        )
+        .cornerRadius(3)
+        .foregroundStyle(side == .left ? NBColor.left : NBColor.right)
+        .opacity(heldSide == nil || heldSide == side ? 1 : 0.35)
+    }
+
+    /// L/R shares, or the held side's total time.
+    @ViewBuilder
+    private func ringCenter(_ breast: BreastInsights) -> some View {
+        if let heldSide {
+            VStack(spacing: 0) {
+                Text(heldSide.title)
+                    .font(.caption2)
+                    .foregroundStyle(NBColor.secondaryText)
+                Text(DurationText.short(heldSide == .left ? breast.totalLeft : breast.totalRight))
+                    .font(.caption.weight(.semibold).monospacedDigit())
+            }
+        } else if let share = breast.leftShare {
+            VStack(spacing: 0) {
+                Text("L \(Int((share * 100).rounded()))%")
+                Text("R \(100 - Int((share * 100).rounded()))%")
+            }
+            .font(.caption.weight(.semibold).monospacedDigit())
+        }
+    }
+
+    /// The side under `point` on the ring: the ring starts at 12 o'clock and runs clockwise, Left
+    /// first. `nil` with no breastfeeding time.
+    static func side(at point: CGPoint, in size: CGSize, leftShare: Double?) -> Side? {
+        guard let leftShare else { return nil }
+        let dx = point.x - size.width / 2
+        let dy = point.y - size.height / 2
+        // Clockwise from 12 o'clock, 0..<1.
+        var turn = atan2(dx, -dy) / (2 * .pi)
+        if turn < 0 { turn += 1 }
+        return turn < leftShare ? .left : .right
     }
 
     private func sideStat(_ side: Side, _ value: TimeInterval?) -> some View {
@@ -388,6 +451,9 @@ private struct BottleCard: View {
     let report: InsightsReport
     let unit: VolumeUnit
 
+    /// The bar held under the finger.
+    @State private var selected: Date?
+
     var body: some View {
         let timeUnit: Calendar.Component = report.range == .day ? .hour : .day
         let bottle = report.bottle
@@ -411,7 +477,8 @@ private struct BottleCard: View {
             ])
             .chartYScale(domain: 0...BarLabels.axisTop(tallest: tallest))
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
-            .dateAxis(for: report)
+            .softPlot()
+            .dateAxis(starts: report.buckets.map(\.start), range: report.range, selection: $selected, readout: readout)
             .frame(height: 160)
             .accessibilityLabel(summary)
         }
@@ -421,14 +488,21 @@ private struct BottleCard: View {
     @ChartContentBuilder
     private func bars(_ bucket: InsightsBucket, timeUnit: Calendar.Component, density: BarLabels.Density, tallest: Double) -> some ChartContent {
         let parts = [bucket.breastMilkML, bucket.formulaML, bucket.otherML].map(unit.fromMilliliters)
+        let opacity = BarReadout.opacity(bucket.start, selected: selected)
         BarMark(x: .value("Time", bucket.start, unit: timeUnit), y: .value(unit.symbol, parts[0]))
             .foregroundStyle(by: .value("Contents", String(localized: "Breast milk")))
+            .cornerRadius(BarReadout.cornerRadius)
+            .opacity(opacity)
             .annotation(position: .overlay) { segmentLabel(parts[0], parts: parts, density: density, tallest: tallest) }
         BarMark(x: .value("Time", bucket.start, unit: timeUnit), y: .value(unit.symbol, parts[1]))
             .foregroundStyle(by: .value("Contents", String(localized: "Formula")))
+            .cornerRadius(BarReadout.cornerRadius)
+            .opacity(opacity)
             .annotation(position: .overlay) { segmentLabel(parts[1], parts: parts, density: density, tallest: tallest) }
         BarMark(x: .value("Time", bucket.start, unit: timeUnit), y: .value(unit.symbol, parts[2]))
             .foregroundStyle(by: .value("Contents", String(localized: "Other")))
+            .cornerRadius(BarReadout.cornerRadius)
+            .opacity(opacity)
             .annotation(position: .overlay) { segmentLabel(parts[2], parts: parts, density: density, tallest: tallest) }
         if bucket.bottleML > 0 {
             BarTotalMark(
@@ -437,7 +511,18 @@ private struct BottleCard: View {
                 text: Self.amount(unit.fromMilliliters(bucket.bottleML), unit: unit),
                 density: density
             )
+            .opacity(opacity)
         }
+    }
+
+    /// "Tue, Dec 9 · 480 ml in 4 bottles".
+    private func readout(_ start: Date) -> String {
+        let when = BarReadout.when(start, range: report.range)
+        guard let bucket = report.buckets.first(where: { $0.start == start }), bucket.bottleCount > 0 else {
+            return String(localized: "\(when) · no bottles")
+        }
+        let volume = FeedText.volume(ml: bucket.bottleML, unit: unit)
+        return String(localized: "\(when) · \(volume) in \(BarReadout.bottles(bucket.bottleCount))")
     }
 
     @ViewBuilder
@@ -470,6 +555,9 @@ private struct PumpingCard: View {
     let bottledBreastMilkML: Double
     let unit: VolumeUnit
 
+    /// The bar held under the finger.
+    @State private var selected: Date?
+
     var body: some View {
         let timeUnit: Calendar.Component = pumping.range == .day ? .hour : .day
         let density = BarLabels.density(barCount: pumping.buckets.count)
@@ -491,7 +579,8 @@ private struct PumpingCard: View {
             .chartForegroundStyleScale(domain: legend.map { $0.name }, range: legend.map { $0.color })
             .chartYScale(domain: 0...BarLabels.axisTop(tallest: tallest))
             .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
-            .dateAxis(starts: pumping.buckets.map(\.start), range: pumping.range)
+            .softPlot()
+            .dateAxis(starts: pumping.buckets.map(\.start), range: pumping.range, selection: $selected, readout: readout)
             .frame(height: 160)
             .accessibilityLabel(summary)
             if let bottled {
@@ -518,17 +607,24 @@ private struct PumpingCard: View {
     @ChartContentBuilder
     private func bars(_ bucket: PumpBucket, timeUnit: Calendar.Component, density: BarLabels.Density, tallest: Double) -> some ChartContent {
         let parts = [bucket.leftML, bucket.rightML, bucket.totalOnlyML].map(unit.fromMilliliters)
+        let opacity = BarReadout.opacity(bucket.start, selected: selected)
         if pumping.hasSided {
             BarMark(x: .value("Time", bucket.start, unit: timeUnit), y: .value(unit.symbol, parts[0]))
                 .foregroundStyle(by: .value("Side", String(localized: "Left")))
+                .cornerRadius(BarReadout.cornerRadius)
+                .opacity(opacity)
                 .annotation(position: .overlay) { segmentLabel(parts[0], parts: parts, density: density, tallest: tallest) }
             BarMark(x: .value("Time", bucket.start, unit: timeUnit), y: .value(unit.symbol, parts[1]))
                 .foregroundStyle(by: .value("Side", String(localized: "Right")))
+                .cornerRadius(BarReadout.cornerRadius)
+                .opacity(opacity)
                 .annotation(position: .overlay) { segmentLabel(parts[1], parts: parts, density: density, tallest: tallest) }
         }
         if pumping.hasTotalOnly {
             BarMark(x: .value("Time", bucket.start, unit: timeUnit), y: .value(unit.symbol, parts[2]))
                 .foregroundStyle(by: .value("Side", String(localized: "Total")))
+                .cornerRadius(BarReadout.cornerRadius)
+                .opacity(opacity)
                 .annotation(position: .overlay) { segmentLabel(parts[2], parts: parts, density: density, tallest: tallest) }
         }
         if bucket.totalML > 0 {
@@ -538,7 +634,21 @@ private struct PumpingCard: View {
                 text: BottleCard.amount(unit.fromMilliliters(bucket.totalML), unit: unit),
                 density: density
             )
+            .opacity(opacity)
         }
+    }
+
+    /// "Tue, Dec 9 · 600 ml · L 300, R 280".
+    private func readout(_ start: Date) -> String {
+        let when = BarReadout.when(start, range: pumping.range)
+        guard let bucket = pumping.buckets.first(where: { $0.start == start }), bucket.totalML > 0 else {
+            return String(localized: "\(when) · no pumping")
+        }
+        let total = FeedText.volume(ml: bucket.totalML, unit: unit)
+        guard bucket.leftML + bucket.rightML > 0 else { return "\(when) · \(total)" }
+        let left = BottleCard.amount(unit.fromMilliliters(bucket.leftML), unit: unit)
+        let right = BottleCard.amount(unit.fromMilliliters(bucket.rightML), unit: unit)
+        return String(localized: "\(when) · \(total) · L \(left), R \(right)")
     }
 
     @ViewBuilder
@@ -574,96 +684,117 @@ private struct PumpingCard: View {
     }
 }
 
-/// 5. When feeds happen: a smooth curve of feeds a day across the hours of the day, over a
-/// night–day sky band, with the busiest three hours tagged. Press and hold to scrub: a line
-/// follows the finger and the hour under it shows its average below the chart.
+/// 5. When feeds happen: a smooth curve of feeds across the hours of the day, with the busiest
+/// three hours tagged. Press and hold to read each hour's share of feeds.
 private struct FeedRhythmCard: View {
     let report: InsightsReport
 
-    /// The hour under the finger while scrubbing (0–24, fractional).
-    @State private var scrubX: Double?
-
     var body: some View {
-        let rhythm = report.feedRhythm
-        let points = Self.curvePoints(rhythm)
-        let tallest = max(rhythm.max() ?? 0, 0.1)
-        // Room above the curve for the "Busiest" tag.
-        let top = tallest * 1.35
-        let stretch = report.busiestStretch
-        let scrubHour = scrubX.map { min(23, max(0, Int($0))) }
         InsightCard(title: "When feeds happen", summary: summary) {
-            Chart {
-                busiestBand(stretch, top: top)
-                curve(points)
-                tagOrScrub(stretch, tallest: tallest, points: points)
+            RhythmChart(
+                values: report.feedRhythm.map { Optional($0) },
+                highlight: report.busiestStretch,
+                tag: "Busiest",
+                summary: summary
+            ) { hour in
+                let share = Self.share(report.feedsByHour[hour], of: report.entries.count)
+                return String(localized: "\(RhythmChart.hourSpan(hour)) · \(share) of feeds")
             }
-            .chartXScale(domain: 0...24)
-            .chartYScale(domain: 0...top)
-            .chartYAxis(.hidden)
-            .chartXAxis {
-                AxisMarks(values: [0.0, 6, 12, 18, 24]) { value in
-                    AxisValueLabel {
-                        if let hour = value.as(Double.self) { Text(IntervalsCard.hourLabel(Int(hour))) }
-                    }
-                }
-            }
-            .chartPlotStyle { plot in
-                plot
-                    .background(Self.sky)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .chartOverlay { proxy in
-                GeometryReader { geometry in
-                    if let plotFrame = proxy.plotFrame {
-                        let plot = geometry[plotFrame]
-                        skyIcons(proxy: proxy, plot: plot)
-                        Rectangle()
-                            .fill(.clear)
-                            .contentShape(Rectangle())
-                            .frame(width: plot.width, height: plot.height)
-                            .position(x: plot.midX, y: plot.midY)
-                            // A UIKit press-and-hold: it reacts on the first touch (the SwiftUI
-                            // long-press-then-drag sometimes missed it inside the scroll view), and
-                            // a plain swipe still scrolls the page.
-                            .gesture(
-                                ScrubGesture { location in
-                                    scrubX = location.flatMap { proxy.value(atX: $0.x, as: Double.self) }.map { min(24, max(0, $0)) }
-                                }
-                            )
-                        if let scrubX, let scrubHour, let x = proxy.position(forX: scrubX) {
-                            ScrubReadout(hour: scrubHour, share: Self.share(report.feedsByHour[scrubHour], of: report.entries.count))
-                                .fixedSize()
-                                .position(
-                                    x: Self.clamped(plot.minX + x, width: Self.readoutWidth, in: plot),
-                                    y: plot.maxY + 14
-                                )
-                        }
-                    }
-                }
-            }
-            .frame(height: 160)
-            .sensoryFeedback(.selection, trigger: scrubHour)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(summary)
             Text("The higher the curve, the more often baby feeds at that time of day. Press and hold to see each hour.")
                 .font(.caption)
                 .foregroundStyle(NBColor.secondaryText)
         }
     }
 
+    /// "Busiest stretch: 8 PM to 11 PM, with 34% of feeds."
+    private var summary: String {
+        guard let stretch = report.busiestStretch else { return "" }
+        let from = IntervalsCard.hourLabel(stretch.startHour)
+        let to = IntervalsCard.hourLabel(stretch.endHour)
+        let share = Self.share(stretch.feedCount, of: report.entries.count)
+        return String(localized: "Busiest stretch: \(from) to \(to), with \(share) of feeds.")
+    }
+
+    /// "34%": `count` out of `total`, whole percent.
+    static func share(_ count: Int, of total: Int) -> String {
+        (Double(count) / Double(max(total, 1))).formatted(.percent.precision(.fractionLength(0)))
+    }
+}
+
+/// A smooth curve across the 24 hours of the day over a night–day sky band, with a three-hour
+/// stretch shaded and tagged. Press and hold to scrub: a line and a dot follow the finger and a
+/// pill below the chart reads out the hour under it (`readout`).
+private struct RhythmChart: View {
+    /// One value per clock hour; `nil` hours are left out of the curve.
+    let values: [Double?]
+    let highlight: BusiestStretch?
+    let tag: LocalizedStringKey
+    /// VoiceOver reads this for the whole chart.
+    let summary: String
+    let readout: (Int) -> String
+
+    /// The hour under the finger while scrubbing (0–24, fractional).
+    @State private var scrubX: Double?
+
+    var body: some View {
+        let points = Self.curvePoints(values)
+        let tallest = max(points.map(\.value).max() ?? 0, 0.1)
+        // Room above the curve for the tag.
+        let top = tallest * 1.35
+        let scrubHour = scrubX.map { min(23, max(0, Int($0))) }
+        Chart {
+            highlightBand(top: top)
+            curve(points)
+            tagOrScrub(tallest: tallest, points: points)
+        }
+        .chartXScale(domain: 0...24)
+        .chartYScale(domain: 0...top)
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks(values: [0.0, 6, 12, 18, 24]) { value in
+                AxisValueLabel {
+                    if let hour = value.as(Double.self) { Text(IntervalsCard.hourLabel(Int(hour))) }
+                }
+            }
+        }
+        .chartPlotStyle { plot in
+            plot
+                .background(Self.sky)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                if let plotFrame = proxy.plotFrame {
+                    let plot = geometry[plotFrame]
+                    skyIcons(proxy: proxy, plot: plot)
+                    ScrubArea(plot: plot) { location in
+                        scrubX = location.flatMap { proxy.value(atX: $0.x, as: Double.self) }.map { min(24, max(0, $0)) }
+                    }
+                    if let scrubX, let scrubHour, let x = proxy.position(forX: scrubX) {
+                        ScrubPill(text: readout(scrubHour), x: x, plot: plot)
+                    }
+                }
+            }
+        }
+        .frame(height: 160)
+        .sensoryFeedback(.selection, trigger: scrubHour)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(summary)
+    }
+
     // Split out of `body` to keep the chart quick to type-check.
 
     @ChartContentBuilder
-    private func busiestBand(_ stretch: BusiestStretch?, top: Double) -> some ChartContent {
-        if let stretch {
-            ForEach(Self.spans(of: stretch), id: \.lowerBound) { span in
+    private func highlightBand(top: Double) -> some ChartContent {
+        if let highlight {
+            ForEach(Self.spans(of: highlight), id: \.lowerBound) { span in
                 RectangleMark(
-                    xStart: .value("Busiest starts", span.lowerBound),
-                    xEnd: .value("Busiest ends", span.upperBound),
+                    xStart: .value("Highlight starts", span.lowerBound),
+                    xEnd: .value("Highlight ends", span.upperBound),
                     yStart: .value("Bottom", 0.0),
                     yEnd: .value("Top", top)
                 )
-                .foregroundStyle(Self.busiestShade)
+                .foregroundStyle(Self.highlightShade)
             }
         }
     }
@@ -671,33 +802,33 @@ private struct FeedRhythmCard: View {
     @ChartContentBuilder
     private func curve(_ points: [CurvePoint]) -> some ChartContent {
         ForEach(points) { point in
-            AreaMark(x: .value("Hour", point.hour), y: .value("Feeds a day", point.value))
+            AreaMark(x: .value("Hour", point.hour), y: .value("Value", point.value))
                 .interpolationMethod(.monotone)
                 .foregroundStyle(Self.areaFill)
-            LineMark(x: .value("Hour", point.hour), y: .value("Feeds a day", point.value))
+            LineMark(x: .value("Hour", point.hour), y: .value("Value", point.value))
                 .interpolationMethod(.monotone)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 .foregroundStyle(NBColor.accent)
         }
     }
 
-    /// The "Busiest" tag, or while scrubbing the line and a dot on the curve instead.
+    /// The tag, or while scrubbing the line and a dot on the curve instead.
     @ChartContentBuilder
-    private func tagOrScrub(_ stretch: BusiestStretch?, tallest: Double, points: [CurvePoint]) -> some ChartContent {
+    private func tagOrScrub(tallest: Double, points: [CurvePoint]) -> some ChartContent {
         if let scrubX {
             RuleMark(x: .value("Selected", scrubX))
                 .lineStyle(StrokeStyle(lineWidth: 1.5))
                 .foregroundStyle(Color.primary.opacity(0.6))
-            PointMark(x: .value("Selected", scrubX), y: .value("Feeds a day", Self.value(at: scrubX, in: points)))
+            PointMark(x: .value("Selected", scrubX), y: .value("Value", Self.value(at: scrubX, in: points)))
                 .symbolSize(70)
                 .foregroundStyle(NBColor.accent)
-        } else if let stretch {
-            PointMark(x: .value("Busiest", Self.tagCenter(stretch)), y: .value("Tag", tallest * 1.2))
+        } else if let highlight {
+            PointMark(x: .value("Tag", Self.tagCenter(highlight)), y: .value("Tag", tallest * 1.2))
                 .symbolSize(0)
                 .foregroundStyle(.clear)
                 // A fixed y scale and no vertical overflow handling: see `BarTotalMark`.
                 .annotation(position: .overlay, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                    BusiestTag()
+                    ChartTag(text: tag)
                 }
         }
     }
@@ -707,7 +838,7 @@ private struct FeedRhythmCard: View {
     }
 
     /// Moon in the early hours and sun at midday, drawn over the sky band, each moved aside when
-    /// the "Busiest" tag would cover it.
+    /// the tag would cover it.
     @ViewBuilder
     private func skyIcons(proxy: ChartProxy, plot: CGRect) -> some View {
         if let moon = proxy.position(forX: iconHour(1.5, else: 22.5)) {
@@ -724,17 +855,10 @@ private struct FeedRhythmCard: View {
         }
     }
 
-    /// `hour`, or `other` when the "Busiest" tag sits within 3 hours of it.
+    /// `hour`, or `other` when the tag sits within 3 hours of it.
     private func iconHour(_ hour: Double, else other: Double) -> Double {
-        guard let stretch = report.busiestStretch, abs(Self.tagCenter(stretch) - hour) < 3 else { return hour }
+        guard let highlight, abs(Self.tagCenter(highlight) - hour) < 3 else { return hour }
         return other
-    }
-
-    /// Roughly the readout's width, to keep it inside the chart at the edges.
-    private static let readoutWidth: CGFloat = 200
-
-    private static func clamped(_ x: CGFloat, width: CGFloat, in plot: CGRect) -> CGFloat {
-        min(max(x, plot.minX + width / 2), plot.maxX - width / 2)
     }
 
     struct CurvePoint: Identifiable {
@@ -745,10 +869,12 @@ private struct FeedRhythmCard: View {
 
     /// Hourly values sit mid-hour (9 PM's at 21.5), with matching ends at 0 and 24 so the curve
     /// meets itself across midnight.
-    static func curvePoints(_ rhythm: [Double]) -> [CurvePoint] {
-        guard rhythm.count == 24 else { return [] }
-        let midnight = (rhythm[23] + rhythm[0]) / 2
-        let hours = rhythm.enumerated().map { CurvePoint(hour: Double($0.offset) + 0.5, value: $0.element) }
+    static func curvePoints(_ values: [Double?]) -> [CurvePoint] {
+        guard values.count == 24 else { return [] }
+        let hours = values.enumerated().compactMap { hour, value in value.map { CurvePoint(hour: Double(hour) + 0.5, value: $0) } }
+        let ends = [values[23], values[0]].compactMap { $0 }
+        guard !ends.isEmpty else { return hours }
+        let midnight = ends.reduce(0, +) / Double(ends.count)
         return [CurvePoint(hour: 0, value: midnight)] + hours + [CurvePoint(hour: 24, value: midnight)]
     }
 
@@ -761,11 +887,23 @@ private struct FeedRhythmCard: View {
         return a.value + (b.value - a.value) * t
     }
 
-    /// The busiest stretch on the 0–24 axis: two pieces when it runs past midnight.
+    /// The stretch on the 0–24 axis: two pieces when it runs past midnight.
     static func spans(of stretch: BusiestStretch) -> [ClosedRange<Double>] {
         let start = Double(stretch.startHour)
         let end = start + Double(BusiestStretch.length)
         return end <= 24 ? [start...end] : [start...24, 0...(end - 24)]
+    }
+
+    /// The middle of the stretch on the 0–24 axis. A stretch past midnight (11 PM–2 AM) has most of
+    /// its hours after midnight, so its tag sits there.
+    static func tagCenter(_ stretch: BusiestStretch) -> Double {
+        let center = Double(stretch.startHour) + Double(BusiestStretch.length) / 2
+        return center > 24 ? center - 24 : center
+    }
+
+    /// "9 PM–10 PM".
+    static func hourSpan(_ hour: Int) -> String {
+        "\(IntervalsCard.hourLabel(hour))–\(IntervalsCard.hourLabel((hour + 1) % 24))"
     }
 
     /// Night navy, dawn rose, daytime warm, dusk rose, night again, across 12 AM to 12 AM.
@@ -790,31 +928,25 @@ private struct FeedRhythmCard: View {
         )
     }
 
-    private static let busiestShade = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.07)
+    private static let highlightShade = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.07)
     private static let moonColor = Color(light: 0x5B67B0, dark: 0xB9C6F5)
     private static let sunColor = Color(light: 0xD08A12, dark: 0xF2C14E)
-
-    /// "Busiest stretch: 8 PM to 11 PM, with 34% of feeds."
-    private var summary: String {
-        guard let stretch = report.busiestStretch else { return "" }
-        let from = IntervalsCard.hourLabel(stretch.startHour)
-        let to = IntervalsCard.hourLabel(stretch.endHour)
-        let share = Self.share(stretch.feedCount, of: report.entries.count)
-        return String(localized: "Busiest stretch: \(from) to \(to), with \(share) of feeds.")
-    }
-
-    /// "34%": `count` out of `total`, whole percent.
-    static func share(_ count: Int, of total: Int) -> String {
-        (Double(count) / Double(max(total, 1))).formatted(.percent.precision(.fractionLength(0)))
-    }
 }
 
-extension FeedRhythmCard {
-    /// The middle of the stretch on the 0–24 axis. A stretch past midnight (11 PM–2 AM) has most of
-    /// its hours after midnight, so its tag sits there.
-    static func tagCenter(_ stretch: BusiestStretch) -> Double {
-        let center = Double(stretch.startHour) + Double(BusiestStretch.length) / 2
-        return center > 24 ? center - 24 : center
+// MARK: - Press and hold
+
+/// A clear layer over the plot that reports the press-and-hold point (`nil` on release).
+private struct ScrubArea: View {
+    let plot: CGRect
+    let onChange: (CGPoint?) -> Void
+
+    var body: some View {
+        Rectangle()
+            .fill(.clear)
+            .contentShape(Rectangle())
+            .frame(width: plot.width, height: plot.height)
+            .position(x: plot.midX, y: plot.midY)
+            .gesture(ScrubGesture(onChange: onChange))
     }
 }
 
@@ -840,15 +972,15 @@ private struct ScrubGesture: UIGestureRecognizerRepresentable {
     }
 }
 
-/// Below the chart while scrubbing: "9 PM–10 PM · 12% of feeds".
-private struct ScrubReadout: View {
-    let hour: Int
-    let share: String
+/// The readout below a chart while scrubbing, centered under `x` (in plot coordinates) but kept
+/// inside the plot's width.
+private struct ScrubPill: View {
+    let text: String
+    let x: CGFloat
+    let plot: CGRect
 
     var body: some View {
-        let from = IntervalsCard.hourLabel(hour)
-        let to = IntervalsCard.hourLabel((hour + 1) % 24)
-        Text("\(from)–\(to) · \(share) of feeds")
+        Text(text)
             .font(.caption.weight(.semibold).monospacedDigit())
             .foregroundStyle(.primary)
             .lineLimit(1)
@@ -856,13 +988,23 @@ private struct ScrubReadout: View {
             .padding(.vertical, 4)
             .background(NBColor.card, in: Capsule())
             .overlay(Capsule().strokeBorder(NBColor.accent.opacity(0.6), lineWidth: 1))
+            .fixedSize()
+            // Leading edge at x minus half the width, clamped to the plot.
+            .alignmentGuide(.leading) { size in
+                -min(max(x - size.width / 2, 0), max(plot.width - size.width, 0))
+            }
+            .frame(width: plot.width, alignment: .leading)
+            .position(x: plot.midX, y: plot.maxY + 14)
+            .allowsHitTesting(false)
     }
 }
 
-/// The pill above the busiest stretch.
-private struct BusiestTag: View {
+/// The pill tag over a chart's highlighted stretch ("Busiest", "Longest gaps").
+private struct ChartTag: View {
+    let text: LocalizedStringKey
+
     var body: some View {
-        Text("Busiest")
+        Text(text)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(NBColor.card)
             .lineLimit(1)
@@ -874,6 +1016,42 @@ private struct BusiestTag: View {
 }
 
 // MARK: - Shared chart bits
+
+/// Shared bits for the press-and-hold bar charts.
+private enum BarReadout {
+    static let cornerRadius: CGFloat = 3
+
+    /// Full strength with nothing held or for the held bar; the rest fade back.
+    static func opacity(_ start: Date, selected: Date?) -> Double {
+        selected == nil || selected == start ? 1 : 0.3
+    }
+
+    /// "9 PM" for the 24 h range, "Tue, Dec 9" otherwise.
+    static func when(_ start: Date, range: InsightsRange) -> String {
+        range == .day
+            ? start.formatted(.dateTime.hour())
+            : start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
+    /// "1 feed", "9 feeds".
+    static func feeds(_ count: Int) -> String {
+        String(AttributedString(localized: "^[\(count) feed](inflect: true)").characters)
+    }
+
+    /// "1 bottle", "4 bottles".
+    static func bottles(_ count: Int) -> String {
+        String(AttributedString(localized: "^[\(count) bottle](inflect: true)").characters)
+    }
+}
+
+extension View {
+    /// A soft rounded backdrop behind a chart's plot, matching the "When feeds happen" sky band.
+    fileprivate func softPlot() -> some View {
+        chartPlotStyle { plot in
+            plot.background(NBColor.secondaryText.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+}
 
 /// A bar's total, printed just above it. Drawn as an invisible point at the top of the stack so it
 /// sits on the whole bar rather than on one of its parts.
@@ -950,13 +1128,34 @@ private struct SegmentValueLabel: View {
 /// is passed, so labels drifted right of their bars and the last two overlapped. The axis keeps
 /// its grid lines and an invisible label to reserve the space; the visible labels are drawn in an
 /// overlay at the exact x of each mark.
+///
+/// With a `selection`, press and hold over the plot picks the bar under the finger: the date
+/// labels make way for a pill with `readout` for that bar, and a haptic ticks as it changes.
 private struct DateAxis: ViewModifier {
     let marks: [DateAxisLabels.Mark]
     let format: Date.FormatStyle
+    let starts: [Date]
+    let range: InsightsRange
+    var selection: Binding<Date?>?
+    var readout: ((Date) -> String)?
 
-    init(starts: [Date], range: InsightsRange) {
+    init(starts: [Date], range: InsightsRange, selection: Binding<Date?>? = nil, readout: ((Date) -> String)? = nil) {
         marks = DateAxisLabels.marks(bucketStarts: starts, range: range)
         format = range == .day ? .dateTime.hour() : .dateTime.day().month(.defaultDigits)
+        self.starts = starts
+        self.range = range
+        self.selection = selection
+        self.readout = readout
+    }
+
+    /// The bar whose time span holds `date`: the last start at or before it.
+    private func bucket(at date: Date) -> Date? {
+        starts.last { $0 <= date } ?? starts.first
+    }
+
+    /// The middle of a bar, where Swift Charts centers it.
+    private func center(of start: Date) -> Date {
+        start.addingTimeInterval(range == .day ? 1_800 : 43_200)
     }
 
     /// Wide enough for any label; the text sits inside it by the mark's alignment.
@@ -974,6 +1173,7 @@ private struct DateAxis: ViewModifier {
                 GeometryReader { geometry in
                     if let plotFrame = proxy.plotFrame {
                         let plot = geometry[plotFrame]
+                        let selected = selection?.wrappedValue
                         ForEach(marks, id: \.date) { mark in
                             if let x = proxy.position(forX: mark.date) {
                                 Text(mark.date, format: format)
@@ -983,12 +1183,24 @@ private struct DateAxis: ViewModifier {
                                     .fixedSize()
                                     .frame(width: Self.slot, alignment: Self.alignment(mark.alignment))
                                     .position(x: plot.minX + x + Self.shift(mark.alignment), y: plot.maxY + 11)
+                                    .opacity(selected == nil ? 1 : 0)
                             }
+                        }
+                        if let selection {
+                            ScrubArea(plot: plot) { location in
+                                selection.wrappedValue = location
+                                    .flatMap { proxy.value(atX: $0.x, as: Date.self) }
+                                    .flatMap(bucket(at:))
+                            }
+                        }
+                        if let selected, let readout, let x = proxy.position(forX: center(of: selected)) {
+                            ScrubPill(text: readout(selected), x: x, plot: plot)
                         }
                     }
                 }
                 .accessibilityHidden(true)
             }
+            .sensoryFeedback(.selection, trigger: selection?.wrappedValue)
     }
 
     private static func alignment(_ alignment: DateAxisLabels.Alignment) -> Alignment {
@@ -1010,12 +1222,13 @@ private struct DateAxis: ViewModifier {
 }
 
 extension View {
-    fileprivate func dateAxis(for report: InsightsReport) -> some View {
-        modifier(DateAxis(starts: report.buckets.map(\.start), range: report.range))
-    }
-
     fileprivate func dateAxis(starts: [Date], range: InsightsRange) -> some View {
         modifier(DateAxis(starts: starts, range: range))
+    }
+
+    /// Date labels plus press-and-hold on the bars (see `DateAxis`).
+    fileprivate func dateAxis(starts: [Date], range: InsightsRange, selection: Binding<Date?>, readout: @escaping (Date) -> String) -> some View {
+        modifier(DateAxis(starts: starts, range: range, selection: selection, readout: readout))
     }
 }
 

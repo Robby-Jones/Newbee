@@ -416,6 +416,28 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.terminate()
     }
 
+    /// Insights on 7 d: each card's restyled chart (Time between feeds curve, Breastfeeding ring,
+    /// Bottles bars), one capture per card scrolled near the top.
+    @MainActor
+    func testInsightsInteractiveCharts() throws {
+        let app = launch()
+        app.tabBars.buttons["Insights"].tap()
+        let feedsCard = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Feeds '")).firstMatch
+        XCTAssertTrue(feedsCard.waitForExistence(timeout: 10))
+        app.buttons["7 d"].firstMatch.tap()
+        settle()
+        capture("insights-7d-feeds-card")
+        for (title, name) in [("Time between feeds", "intervals"), ("Breastfeeding", "breast"), ("Bottles", "bottles")] {
+            let card = app.staticTexts[title].firstMatch
+            for _ in 0..<10 where !(card.exists && card.isHittable && card.frame.minY < app.frame.height * 0.35) {
+                app.swipeUp(velocity: .slow)
+            }
+            settle()
+            capture("insights-7d-\(name)-card")
+        }
+        app.terminate()
+    }
+
     /// History → Calendar → Day: the hour grid for today and yesterday, then the "Open day" page
     /// from the Week tab.
     @MainActor
