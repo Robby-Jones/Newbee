@@ -428,9 +428,11 @@ final class ReviewScreenshots: ScreenshotTestCase {
         settle()
         capture("insights-7d-feeds-card")
         for (title, name) in [("Time between feeds", "intervals"), ("Breastfeeding", "breast"), ("Bottles", "bottles")] {
+            // Short drags, so the card stops near the top instead of scrolling past it.
             let card = app.staticTexts[title].firstMatch
-            for _ in 0..<10 where !(card.exists && card.isHittable && card.frame.minY < app.frame.height * 0.35) {
-                app.swipeUp(velocity: .slow)
+            for _ in 0..<20 where !(card.exists && card.frame.minY < app.frame.height * 0.3) {
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
             }
             settle()
             capture("insights-7d-\(name)-card")
