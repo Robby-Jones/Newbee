@@ -47,9 +47,6 @@ struct HistoryView: View {
             // The calendar opens on today, as before.
             if mode == .calendar { calendarDay = Calendar.current.startOfDay(for: .now) }
         }
-        .navigationDestination(for: DayRoute.self) { route in
-            DayFeedsView(day: route.day)
-        }
         .sheet(item: $editing) { target in
             if let model {
                 switch target {

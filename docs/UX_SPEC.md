@@ -230,12 +230,17 @@ pauses the feed; while paused, tapping either side resumes on that side. **End f
 *Revised 2026-11-07:* a **Week | Month** switch, Week by default. Week shows seven day columns on a
 24-hour axis (labels every 3 hours) with each feed drawn as a block at its time, as tall as it
 lasted: breastfeeds split lavender/teal by side (first side on top), bottles as small peach/butter
-capsules. Tap a day's header or column to see its summary below, with "Open day". Month is the
-grid described here.
+capsules. Tap a day's header or column to open it in **Day**. Month is the grid described here.
+
+*Revised 2026-12-12:* **Day | Week | Month.** Day is the only single-day view: the day's totals,
+then an hour grid with each feed and pumping session a block at its time (tap to edit), ‹ › or
+swipe to change day. Week and Month are overviews with the period's totals underneath; tapping a
+day opens it in Day, like Apple Calendar. The old day card under the calendar and the pushed
+"Open day" page are gone.
 
 - Month grid (custom SwiftUI `LazyVGrid`), swipe or chevrons to change month, "Today" button.
 - Each day: up to 3 dots (lavender/teal for breast sides used, peach for bottle). Background intensity scales with feed count (5 steps, subtle). Today has a ring.
-- Selecting a day shows an inline **Day Summary** card below the grid: feeds, breast time (L/R `SegmentBar`), bottle volume, avg interval. Then the day's `FeedRow`s, then "Open day" pushes the full day timeline.
+- Tapping a day opens it in Day (see above). Under the grid: the month's totals.
 - **Empty month:** "No feeds this month" with a muted grid. Future days are dimmed.
 
 ### 3.6 History / Timeline

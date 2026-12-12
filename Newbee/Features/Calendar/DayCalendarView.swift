@@ -7,8 +7,8 @@ import SwiftUI
 /// on top, then an hour grid down the left with each feed and pumping session drawn as a block at
 /// its time, as tall as it lasted. Blocks that overlap sit side by side. Tap a block to edit it.
 ///
-/// Used by History's Calendar "Day" tab (with a day switcher as `header`) and by the "Open day"
-/// page.
+/// History's Calendar "Day" tab, with the scope picker and day switcher as `header`. It's the only
+/// single-day view: tapping a day in Week or Month opens it here.
 struct DayCalendarPage<Header: View>: View {
     let day: Date
     let header: Header
