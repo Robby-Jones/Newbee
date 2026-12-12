@@ -23,7 +23,7 @@ final class CalendarInsightsFlowTests: XCTestCase {
         let saved = NSPredicate(format: "label CONTAINS %@", "120 mL")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: saved, object: logBottle)], timeout: 5), .completed, logBottle.label)
 
-        // History's Calendar mode opens on today, selected, with the bottle in its summary.
+        // History's List shows the bottle, and so does today's hour grid in Calendar.
         let historyTab = app.tabBars.buttons["History"]
         XCTAssertTrue(historyTab.waitForExistence(timeout: 5), "History tab missing")
         historyTab.tap()
@@ -32,15 +32,14 @@ final class CalendarInsightsFlowTests: XCTestCase {
         let calendarMode = app.segmentedControls.buttons["Calendar"].firstMatch
         XCTAssertTrue(calendarMode.waitForExistence(timeout: 5), "Calendar mode missing")
         calendarMode.tap()
-        let openDay = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "calendar.openDay", "Open day")).firstMatch
-        if !openDay.waitForExistence(timeout: 3) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(openDay.waitForExistence(timeout: 5), "Open day missing:\n\(app.debugDescription)")
-        XCTAssertTrue(element(in: app, containing: "120 mL").exists, "Day summary has no 120 mL")
-        openDay.tap()
-        // Feed rows combine their texts into one element.
-        XCTAssertTrue(element(in: app, containing: "Bottle · 120 mL").waitForExistence(timeout: 5), "Day list has no bottle row")
+        // Week opens with today highlighted; tapping today opens it in the Day tab.
+        let today = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", ", today")).firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 5), "Week has no today button: \(hierarchy(app))")
+        today.tap()
+        let dayScope = app.segmentedControls.buttons["Day"].firstMatch
+        XCTAssertTrue(dayScope.waitForExistence(timeout: 5), "Scope picker missing")
+        XCTAssertTrue(dayScope.isSelected, "Tapping a day didn't open the Day tab: \(hierarchy(app))")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "calendar.day.block", "Bottle · 120 mL")).firstMatch.waitForExistence(timeout: 5), "Day grid has no bottle block: \(hierarchy(app))")
 
         // Insights shows the bottle card and the one-day note.
         app.tabBars.buttons["Insights"].tap()

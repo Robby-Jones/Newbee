@@ -5,14 +5,15 @@ import SwiftUI
 
 /// Feeding calendar (docs/UX_SPEC.md §3.5), History's Calendar mode.
 ///
-/// **Day** is one day as an hour grid with each feed a block at its time, like a calendar app's
-/// day view (`DayCalendarPage`). **Week** (the default) lays the week out as seven day columns on a 24-hour axis, each feed a
-/// block at its time, like the calendars in popular baby trackers: rhythms and gaps show at a
-/// glance. **Month** is the grid with side, bottle and pumping dots, shaded by how busy each day
-/// was. Pumping shows in both but never counts as a feed. Either way the selected day's summary
-/// sits underneath.
+/// **Day** is the one way a single day is shown: an hour grid with each feed a block at its time,
+/// like a calendar app's day view (`DayCalendarPage`). **Week** (the default) lays the week out as
+/// seven day columns on a 24-hour axis, each feed a block at its time, like the calendars in
+/// popular baby trackers: rhythms and gaps show at a glance. **Month** is the grid with side,
+/// bottle and pumping dots, shaded by how busy each day was. Week and Month are overviews with
+/// the period's totals underneath; tapping a day opens it in Day, like Apple Calendar. Pumping
+/// shows everywhere but never counts as a feed.
 ///
-/// `HistoryView` owns the title, the `DayRoute` destination, and the selected day.
+/// `HistoryView` owns the selected day.
 struct CalendarView: View {
     enum Scope: Hashable {
         case day, week, month
@@ -41,10 +42,10 @@ struct CalendarView: View {
                     .id(day)
                     .simultaneousGesture(daySwipe(isToday: Calendar.current.isDateInToday(day)))
             case .week:
-                CalendarWeekView(weekStart: weekStart, selectedDay: $selectedDay, scope: $scope, changeWeek: changeWeek(by:))
+                CalendarWeekView(weekStart: weekStart, selectedDay: selectedDay, scope: $scope, changeWeek: changeWeek(by:), openDay: open(day:))
                     .id(weekStart)
             case .month:
-                CalendarMonthView(month: month, selectedDay: $selectedDay, scope: $scope, changeMonth: changeMonth(by:), showDay: show(day:))
+                CalendarMonthView(month: month, selectedDay: selectedDay, scope: $scope, changeMonth: changeMonth(by:), openDay: open(day:))
                     .id(month)
             }
         }
@@ -160,11 +161,12 @@ struct CalendarView: View {
         selectedDay = nil
     }
 
-    /// Jumps to `day`'s month and selects it (tapping a padding day from a neighbouring month).
-    private func show(day: Date) {
+    /// Opens `day` in the Day tab, from a tap on it in Week or Month. Switching back to Week or
+    /// Month then shows the period around it, with it highlighted.
+    private func open(day: Date) {
         guard day <= .now else { return }
-        month = FeedCalendar.startOfMonth(day)
         selectedDay = Calendar.current.startOfDay(for: day)
+        scope = .day
     }
 }
 
@@ -203,23 +205,29 @@ private struct CalendarLegend: View {
 
 private struct CalendarWeekView: View {
     let weekStart: Date
-    @Binding var selectedDay: Date?
+    /// Highlighted: the day last opened in Day.
+    let selectedDay: Date?
     @Binding var scope: CalendarView.Scope
     let changeWeek: (Int) -> Void
+    let openDay: (Date) -> Void
 
     @Query private var sessions: [FeedingSession]
     @Query private var pumpSessions: [FeedingSession]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
     @Environment(PumpLogUIModel.self) private var pumpModel: PumpLogUIModel?
-    /// The breastfeed open in the edit sheet, from a tap in the day card.
-    @State private var editing: SessionSnapshot?
 
-    init(weekStart: Date, selectedDay: Binding<Date?>, scope: Binding<CalendarView.Scope>, changeWeek: @escaping (Int) -> Void) {
+    init(
+        weekStart: Date,
+        selectedDay: Date?,
+        scope: Binding<CalendarView.Scope>,
+        changeWeek: @escaping (Int) -> Void,
+        openDay: @escaping (Date) -> Void
+    ) {
         self.weekStart = weekStart
-        _selectedDay = selectedDay
+        self.selectedDay = selectedDay
         _scope = scope
         self.changeWeek = changeWeek
+        self.openDay = openDay
         let end = Calendar.current.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart.addingTimeInterval(7 * 86_400)
         _sessions = Query(FeedingSession.completedFeeds(from: weekStart, to: end))
         _pumpSessions = Query(FeedingSession.completedPumps(from: weekStart, to: end))
@@ -244,26 +252,13 @@ private struct CalendarWeekView: View {
                 Card(padding: NBSpacing.m) {
                     VStack(spacing: NBSpacing.m) {
                         header(days: days, isCurrentWeek: isCurrentWeek)
-                        WeekTimeline(days: days, entries: entries, pumps: pumps, selectedDay: selectedDay, now: now, onSelect: select)
+                        WeekTimeline(days: days, entries: entries, pumps: pumps, selectedDay: selectedDay, now: now, onSelect: openDay)
                             .gesture(swipe(isCurrentWeek: isCurrentWeek))
                         CalendarLegend()
                     }
                 }
 
-                if let selectedDay, days.contains(selectedDay) {
-                    let summary = FeedCalendar.daySummary(selectedDay, entries: entries)
-                    DaySummaryCard(
-                        day: selectedDay,
-                        entries: summary.entries,
-                        totals: summary.totals,
-                        pumps: FeedCalendar.dayPumps(selectedDay, pumps: pumps),
-                        unit: unit,
-                        pumpUnit: pumpUnit,
-                        canEditPump: pumpModel != nil,
-                        onEdit: { edit($0) },
-                        onEditPump: { editPump($0) }
-                    )
-                } else if entries.isEmpty && pumps.isEmpty {
+                if entries.isEmpty && pumps.isEmpty {
                     Text("No feeds this week")
                         .font(.headline)
                         .foregroundStyle(NBColor.secondaryText)
@@ -275,20 +270,6 @@ private struct CalendarWeekView: View {
             }
             .padding(NBSpacing.l)
         }
-        .breastFeedEditSheet($editing)
-    }
-
-    /// The same edit sheets as History: bottles through the bottle log, breastfeeds here.
-    private func edit(_ entry: FeedEntry) {
-        if entry.kind == .bottle {
-            bottleModel?.presentEdit(sessionID: entry.id)
-        } else if let session = sessions.first(where: { $0.id == entry.id }) {
-            editing = session.sessionSnapshot
-        }
-    }
-
-    private func editPump(_ pump: PumpEntry) {
-        pumpModel?.presentEdit(sessionID: pump.id)
     }
 
     /// ‹ Nov 15 – 21 ›, laid out like Month so the whole range fits (the scope picker sits above the card).
@@ -329,13 +310,6 @@ private struct CalendarWeekView: View {
         return "\(start) – \(end)"
     }
 
-    private func select(_ day: Date) {
-        guard day <= .now else { return }
-        withAnimation(reduceMotion ? nil : .nbState) {
-            selectedDay = selectedDay == day ? nil : day
-        }
-    }
-
     private func swipe(isCurrentWeek: Bool) -> some Gesture {
         DragGesture(minimumDistance: 30)
             .onEnded { value in
@@ -350,7 +324,7 @@ private struct CalendarWeekView: View {
 /// Seven day columns on a 24-hour axis. Each feed is a block at its start time, as tall as it
 /// lasted: breastfeeds split lavender / teal by side, bottles a small capsule in the bottle's
 /// color. Pumping sessions are rose bars across the column at their time, drawn over feeds.
-/// Sides with no time are left out. Tap a day's header (or its column) to see that day's feeds.
+/// Sides with no time are left out. Tap a day's header (or its column) to open it in Day.
 private struct WeekTimeline: View {
     let days: [Date]
     let entries: [FeedEntry]
@@ -589,38 +563,31 @@ enum PumpCountText {
     }
 }
 
-/// Pushes the full day timeline.
-struct DayRoute: Hashable {
-    let day: Date
-}
-
 private struct CalendarMonthView: View {
     let month: Date
-    @Binding var selectedDay: Date?
+    /// Highlighted: the day last opened in Day.
+    let selectedDay: Date?
     @Binding var scope: CalendarView.Scope
     let changeMonth: (Int) -> Void
-    let showDay: (Date) -> Void
+    let openDay: (Date) -> Void
 
     @Query private var sessions: [FeedingSession]
     @Query private var pumpSessions: [FeedingSession]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
     @Environment(PumpLogUIModel.self) private var pumpModel: PumpLogUIModel?
-    /// The breastfeed open in the edit sheet, from a tap in the day card.
-    @State private var editing: SessionSnapshot?
 
     init(
         month: Date,
-        selectedDay: Binding<Date?>,
+        selectedDay: Date?,
         scope: Binding<CalendarView.Scope>,
         changeMonth: @escaping (Int) -> Void,
-        showDay: @escaping (Date) -> Void
+        openDay: @escaping (Date) -> Void
     ) {
         self.month = month
-        _selectedDay = selectedDay
+        self.selectedDay = selectedDay
         _scope = scope
         self.changeMonth = changeMonth
-        self.showDay = showDay
+        self.openDay = openDay
         // The month plus a week either side, for the padding days in the grid.
         let interval = FeedCalendar.monthInterval(containing: month)
         let calendar = Calendar.current
@@ -649,7 +616,7 @@ private struct CalendarMonthView: View {
                     VStack(spacing: NBSpacing.m) {
                         monthHeader(isCurrentMonth: isCurrentMonth)
                         MonthGrid(grid: grid, selectedDay: selectedDay) { cell in
-                            select(cell)
+                            if !cell.isFuture { openDay(cell.day) }
                         }
                         .opacity(grid.isEmpty ? 0.6 : 1)
                         .gesture(swipe(isCurrentMonth: isCurrentMonth))
@@ -657,20 +624,7 @@ private struct CalendarMonthView: View {
                     }
                 }
 
-                if let selectedDay {
-                    let summary = FeedCalendar.daySummary(selectedDay, entries: entries)
-                    DaySummaryCard(
-                        day: selectedDay,
-                        entries: summary.entries,
-                        totals: summary.totals,
-                        pumps: FeedCalendar.dayPumps(selectedDay, pumps: pumps),
-                        unit: unit,
-                        pumpUnit: pumpUnit,
-                        canEditPump: pumpModel != nil,
-                        onEdit: { edit($0) },
-                        onEditPump: { editPump($0) }
-                    )
-                } else if grid.isEmpty {
+                if grid.isEmpty {
                     Text("No feeds this month")
                         .font(.headline)
                         .foregroundStyle(NBColor.secondaryText)
@@ -682,20 +636,6 @@ private struct CalendarMonthView: View {
             }
             .padding(NBSpacing.l)
         }
-        .breastFeedEditSheet($editing)
-    }
-
-    /// The same edit sheets as History: bottles through the bottle log, breastfeeds here.
-    private func edit(_ entry: FeedEntry) {
-        if entry.kind == .bottle {
-            bottleModel?.presentEdit(sessionID: entry.id)
-        } else if let session = sessions.first(where: { $0.id == entry.id }) {
-            editing = session.sessionSnapshot
-        }
-    }
-
-    private func editPump(_ pump: PumpEntry) {
-        pumpModel?.presentEdit(sessionID: pump.id)
     }
 
     private func monthHeader(isCurrentMonth: Bool) -> some View {
@@ -722,17 +662,6 @@ private struct CalendarMonthView: View {
             .accessibilityLabel("Next month")
         }
         .font(.body.weight(.semibold))
-    }
-
-    private func select(_ cell: CalendarDayCell) {
-        guard !cell.isFuture else { return }
-        if !cell.isInMonth {
-            showDay(cell.day)
-            return
-        }
-        withAnimation(reduceMotion ? nil : .nbState) {
-            selectedDay = selectedDay == cell.day ? nil : cell.day
-        }
     }
 
     private func swipe(isCurrentMonth: Bool) -> some Gesture {
@@ -855,114 +784,6 @@ private struct DayCell: View {
     }
 }
 
-/// The selected day: totals, the L/R split, its feeds, its pumping, and a link to the full day.
-/// Tap a feed or pumping session to edit it, as in the History list.
-private struct DaySummaryCard: View {
-    let day: Date
-    let entries: [FeedEntry]
-    let totals: FeedTotals
-    let pumps: [PumpEntry]
-    let unit: VolumeUnit
-    let pumpUnit: VolumeUnit
-    /// False when pumping can't be edited here (no pump log).
-    let canEditPump: Bool
-    let onEdit: (FeedEntry) -> Void
-    let onEditPump: (PumpEntry) -> Void
-
-    @Environment(FeedingSessionUIModel.self) private var model: FeedingSessionUIModel?
-    @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
-
-    var body: some View {
-        Card {
-            VStack(alignment: .leading, spacing: NBSpacing.m) {
-                Text(FeedText.dayTitle(day))
-                    .font(.title3.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                if entries.isEmpty {
-                    Text("No feeds recorded on this day.")
-                        .font(.subheadline)
-                        .foregroundStyle(NBColor.secondaryText)
-                    if !pumps.isEmpty {
-                        pumping
-                        openDay
-                    }
-                } else {
-                    DayTotalsRow(totals: totals, unit: unit)
-                    let left = entries.reduce(0) { $0 + $1.duration(on: .left) }
-                    let right = entries.reduce(0) { $0 + $1.duration(on: .right) }
-                    if left + right > 0 {
-                        VStack(alignment: .leading, spacing: NBSpacing.xs) {
-                            SegmentBar(left: left, right: right)
-                            Text(FeedText.usedSides(left: left, right: right))
-                                .font(.footnote.monospacedDigit())
-                                .foregroundStyle(NBColor.secondaryText)
-                        }
-                    }
-                    Divider()
-                    let rows = FeedTimeline.days(from: entries).first?.rows ?? []
-                    ForEach(rows.prefix(6)) { row in
-                        Button {
-                            onEdit(row.entry)
-                        } label: {
-                            FeedRow(row: row)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(canEdit(row.entry) ? Text("Opens the feed to edit") : Text(""))
-                        .accessibilityIdentifier("calendar.day.row")
-                    }
-                    if rows.count > 6 {
-                        Text("and \(rows.count - 6) more")
-                            .font(.footnote)
-                            .foregroundStyle(NBColor.secondaryText)
-                    }
-                    if !pumps.isEmpty {
-                        Divider()
-                        pumping
-                    }
-                    openDay
-                }
-            }
-        }
-    }
-
-    /// The day's pumping total, then up to three sessions. Not counted in the feed totals.
-    @ViewBuilder
-    private var pumping: some View {
-        PumpTotalLine(summary: PumpSummary(entries: pumps), unit: pumpUnit)
-        ForEach(pumps.prefix(3)) { pump in
-            Button {
-                onEditPump(pump)
-            } label: {
-                PumpRow(entry: pump)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(canEditPump ? Text("Opens the session to edit") : Text(""))
-        }
-        if pumps.count > 3 {
-            Text("and \(pumps.count - 3) more")
-                .font(.footnote)
-                .foregroundStyle(NBColor.secondaryText)
-        }
-    }
-
-    private func canEdit(_ entry: FeedEntry) -> Bool {
-        entry.kind == .bottle ? bottleModel != nil : model != nil
-    }
-
-    private var openDay: some View {
-        NavigationLink(value: DayRoute(day: day)) {
-            Label("Open day", systemImage: "list.bullet")
-                .font(.body.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: NBLayout.minHitTarget)
-        }
-        .buttonStyle(.bordered)
-        .tint(NBColor.accent)
-        .accessibilityIdentifier("calendar.openDay")
-    }
-}
-
 /// "Pumping · 2 sessions · 240 mL", in rose.
 struct PumpTotalLine: View {
     let summary: PumpSummary
@@ -1027,7 +848,7 @@ struct MiniStat: View {
     }
 }
 
-/// Shown when no day is selected: the week's or month's totals.
+/// Under Week and Month: the period's totals.
 private struct PeriodSummary: View {
     let title: LocalizedStringKey
     let totals: FeedTotals
@@ -1044,7 +865,7 @@ private struct PeriodSummary: View {
                 if !pumps.isEmpty {
                     PumpTotalLine(summary: pumps, unit: pumpUnit)
                 }
-                Text("Tap a day to see its feeds.")
+                Text("Tap a day to open it.")
                     .font(.footnote)
                     .foregroundStyle(NBColor.secondaryText)
             }
@@ -1056,7 +877,7 @@ private struct PeriodSummary: View {
     @Previewable @State var day: Date? = Calendar.current.startOfDay(for: .now)
     let container = try! PersistenceController.makeContainer(.inMemory)
     HistoryPreviewData.insert(into: container.mainContext)
-    return NavigationStack { CalendarView(selectedDay: $day).navigationDestination(for: DayRoute.self) { DayFeedsView(day: $0.day) } }
+    return NavigationStack { CalendarView(selectedDay: $day) }
         .modelContainer(container)
         .environment(BottleLogUIModel.preview())
         .environment(PumpLogUIModel.preview())

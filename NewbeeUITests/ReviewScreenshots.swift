@@ -440,8 +440,8 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.terminate()
     }
 
-    /// History → Calendar → Day: the hour grid for today and yesterday, then the "Open day" page
-    /// from the Week tab.
+    /// History → Calendar → Day: the hour grid for today and yesterday, then Week and Month, and a
+    /// tap on a day in each opening it in Day.
     @MainActor
     func testDayCalendar() throws {
         let app = launch()
@@ -461,20 +461,26 @@ final class ReviewScreenshots: ScreenshotTestCase {
         settle()
         capture("day-yesterday-earlier")
 
+        // Back to Week: yesterday's week, yesterday highlighted, the week's totals underneath.
         app.segmentedControls.buttons["Week"].firstMatch.tap()
         settle()
         capture("week-range-header")
-        let openDay = app.buttons["calendar.openDay"].firstMatch
-        for _ in 0..<6 where !(openDay.exists && openDay.isHittable) {
-            app.swipeUp()
-        }
-        guard openDay.isHittable else {
-            XCTFail("Open day isn't on screen")
-            return
-        }
-        openDay.tap()
+        // Today's day header, in the current week (yesterday may be in the week before).
+        app.navigationBars.buttons["Today"].firstMatch.tap()
+        let today = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", ", today")).firstMatch
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        today.tap()
         settle()
-        capture("day-open-day-page")
+        XCTAssertTrue(dayScope.isSelected, "Tapping a day in Week didn't open Day")
+        capture("week-tap-opens-day")
+
+        app.segmentedControls.buttons["Month"].firstMatch.tap()
+        settle()
+        capture("month-overview")
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        today.tap()
+        settle()
+        XCTAssertTrue(dayScope.isSelected, "Tapping a day in Month didn't open Day")
         app.terminate()
     }
 
