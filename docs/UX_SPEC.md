@@ -266,10 +266,11 @@ preview.
 - Range picker: **24 h (rolling) · 7 d · 14 d · 30 d**.
 - Cards, each with a chart and a one-line plain-language summary ("Avg 8.4 feeds/day, up from 7.9 last week"):
   1. Feeds per day (bar) + avg line.
-  2. Intervals: avg / shortest / longest + scatter of intervals by time of day.
+  2. Intervals: avg / shortest / longest + smooth curve of the average gap before feeds by time of day (same sky-band style as card 5, longest gaps tagged; gaps over 12 h left out as unlogged).
   3. Breastfeeding: avg session, avg L vs R, L/R distribution (donut).
   4. Bottle: daily volume (stacked bar breast milk vs formula), avg bottle.
   5. When feeds happen: smooth curve of average feeds a day across the hours of the day over a night–day sky band, busiest 3-hour stretch tagged; press and hold to scrub and read each hour's share of feeds.
+- Every chart is press-and-hold: on bar charts the held bar stays full strength, the others fade, and a pill under the bar replaces the date labels with that bar's breakdown; on the curves a line and dot follow the finger; on the Breastfeeding ring the held side grows and the center shows its total time. A selection haptic ticks as the held item changes. Bars have rounded corners over a soft rounded plot backdrop.
 - Comparisons with the previous period are part of each card's one-line summary. The former
   "Compared with before" card was removed: it ignored the range picker and repeated the Feeds
   card and Home's Today tiles.

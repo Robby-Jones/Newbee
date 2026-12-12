@@ -281,6 +281,21 @@ struct InsightsReportTests {
         #expect(rhythm[2] == 0 && rhythm[20] == 0)
     }
 
+    @Test func intervalRhythmAveragesGapsByHourAndSkipsLongOnes() {
+        // 2 AM after 11 PM (3 h), 4 AM after 2 AM (2 h), then 6 PM after a 14 h unlogged gap.
+        let entries = [breast(at(23, day: -1), left: 600, right: 0), breast(at(2), left: 600, right: 0), bottle(at(4), ml: 60), breast(at(18), left: 600, right: 0)]
+        let report = InsightsReport(entries: entries, range: .week, now: at(20), calendar: utc)
+        let rhythm = report.intervalRhythm(calendar: utc)
+        #expect(rhythm.count == 24)
+        // 2 AM: weights 5 (2 AM, 3 h) and 1 (4 AM, 2 h).
+        #expect(abs(rhythm[2]! - (5 * 3 + 1 * 2) * 3_600 / 6) < 1)
+        #expect(abs(rhythm[4]! - (1 * 3 + 5 * 2) * 3_600 / 6) < 1)
+        #expect(abs(rhythm[0]! - 3 * 3_600) < 1)
+        // The 14 h gap is left out, so nothing near 6 PM.
+        #expect(rhythm[18] == nil)
+        #expect(rhythm[12] == nil)
+    }
+
     @Test func busiestStretchWrapsPastMidnight() {
         let entries = [breast(at(23.5, day: -1), left: 600, right: 0), breast(at(0.5), left: 600, right: 0), bottle(at(1.5), ml: 60)]
         let report = InsightsReport(entries: entries, range: .week, now: at(12), calendar: utc)

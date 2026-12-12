@@ -94,6 +94,11 @@ public struct BusiestStretch: Sendable, Hashable {
     /// Feeds that started in the stretch over the whole range.
     public var feedCount: Int
 
+    public init(startHour: Int, feedCount: Int) {
+        self.startHour = startHour
+        self.feedCount = feedCount
+    }
+
     /// Hour the stretch ends, 0–23.
     public var endHour: Int { (startHour + Self.length) % 24 }
 
@@ -220,6 +225,35 @@ public struct InsightsReport: Sendable, Hashable {
             weights.enumerated().reduce(0) { sum, item in
                 sum + item.element * perHour[(hour + item.offset - weights.count / 2 + 24) % 24]
             } / total
+        }
+    }
+
+    /// Gaps longer than this are left out of `intervalRhythm`: they're almost always feeds that
+    /// weren't logged, and one would bend the whole curve.
+    public static let rhythmIntervalCap: TimeInterval = 12 * 3_600
+
+    /// Average gap before the feeds that started in each clock hour, blended with two hours each
+    /// side (wrapping past midnight) and weighted by how many feeds each hour had, for the "Time
+    /// between feeds" curve. `nil` where no feed started within two hours. Gaps over
+    /// `rhythmIntervalCap` are left out.
+    public func intervalRhythm(calendar: Calendar = .current) -> [TimeInterval?] {
+        var sums = Array(repeating: 0.0, count: 24)
+        var counts = Array(repeating: 0, count: 24)
+        for interval in intervals where interval.length <= Self.rhythmIntervalCap {
+            let hour = calendar.component(.hour, from: interval.at)
+            sums[hour] += interval.length
+            counts[hour] += 1
+        }
+        let weights: [Double] = [1, 3, 5, 3, 1]
+        return (0..<24).map { hour in
+            var total = 0.0
+            var weight = 0.0
+            for (offset, w) in weights.enumerated() {
+                let h = (hour + offset - weights.count / 2 + 24) % 24
+                total += w * sums[h]
+                weight += w * Double(counts[h])
+            }
+            return weight > 0 ? total / weight : nil
         }
     }
 
