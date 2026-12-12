@@ -14,6 +14,7 @@ struct LogPumpSheet: View {
     @State private var rightText: String
     @State private var hasDuration: Bool
     @State private var durationMinutes: Int
+    @State private var durationWheelOpen = false
     @State private var confirmingDelete = false
     @FocusState private var focusedSide: Side?
     @Environment(\.dismiss) private var dismiss
@@ -222,11 +223,14 @@ struct LogPumpSheet: View {
                 Toggle("Duration", isOn: durationToggle.animation())
                     .accessibilityIdentifier("pump.hasDuration")
                 if hasDuration {
-                    Stepper(value: durationStepper, in: 1...Int(model.log.rules.maximumDuration / 60)) {
-                        Text(DurationText.short(TimeInterval(durationMinutes * 60)))
-                            .monospacedDigit()
+                    DurationField(
+                        seconds: durationSeconds,
+                        isExpanded: $durationWheelOpen,
+                        range: 60...model.log.rules.maximumDuration,
+                        accessibilityID: "pump.duration"
+                    ) {
+                        Text("How long")
                     }
-                    .accessibilityIdentifier("pump.duration")
                 }
             }
         }
@@ -247,10 +251,11 @@ struct LogPumpSheet: View {
     }
 
     /// Changing the duration keeps the finish time and moves the start.
-    private var durationStepper: Binding<Int> {
+    private var durationSeconds: Binding<TimeInterval> {
         Binding(
-            get: { durationMinutes },
-            set: { minutes in
+            get: { TimeInterval(durationMinutes * 60) },
+            set: { seconds in
+                let minutes = max(1, Int((seconds / 60).rounded()))
                 let end = finishedAt.wrappedValue
                 durationMinutes = minutes
                 if hasDuration { draft.startedAt = end.addingTimeInterval(-TimeInterval(minutes * 60)) }
@@ -264,6 +269,8 @@ struct LogPumpSheet: View {
             set: { isOn in
                 let end = finishedAt.wrappedValue
                 hasDuration = isOn
+                // Turning Duration on opens the wheel, so setting it is one more scroll, not a tap.
+                durationWheelOpen = isOn
                 draft.startedAt = end.addingTimeInterval(isOn ? -TimeInterval(durationMinutes * 60) : 0)
             }
         )
