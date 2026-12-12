@@ -3,9 +3,10 @@ import NewbeeKit
 import NewbeeShared
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// Feeding trends (docs/UX_SPEC.md §3.8): feeds per day, intervals, breast side balance, bottle
-/// volume and a time-of-day heatmap, each with a one-line plain summary that compares with the
+/// volume and when in the day feeds happen, each with a one-line plain summary that compares with the
 /// previous period. Everything follows the range picker.
 struct InsightsView: View {
     @State private var range: InsightsRange = .week
@@ -112,7 +113,7 @@ private struct InsightsContent: View {
                         PumpingCard(pumping: pumping, bottledBreastMilkML: report.bottle.breastMilkML, unit: pumpModel?.unit ?? unit)
                     }
                     if range != .day, !report.isEmpty {
-                        HeatmapCard(report: report)
+                        FeedRhythmCard(report: report)
                     }
                     if report.isSparse {
                         SparseNote()
@@ -573,55 +574,302 @@ private struct PumpingCard: View {
     }
 }
 
-/// 5. Hour-of-day × day heatmap.
-private struct HeatmapCard: View {
+/// 5. When feeds happen: a smooth curve of feeds a day across the hours of the day, over a
+/// night–day sky band, with the busiest three hours tagged. Press and hold to scrub: a line
+/// follows the finger and the hour under it shows its average below the chart.
+private struct FeedRhythmCard: View {
     let report: InsightsReport
 
+    /// The hour under the finger while scrubbing (0–24, fractional).
+    @State private var scrubX: Double?
+
     var body: some View {
+        let rhythm = report.feedRhythm
+        let points = Self.curvePoints(rhythm)
+        let tallest = max(rhythm.max() ?? 0, 0.1)
+        // Room above the curve for the "Busiest" tag.
+        let top = tallest * 1.35
+        let stretch = report.busiestStretch
+        let scrubHour = scrubX.map { min(23, max(0, Int($0))) }
         InsightCard(title: "When feeds happen", summary: summary) {
-            let days = Array(Set(report.heatmap.map(\.day))).sorted()
-            let maxCount = max(1, report.heatmap.map(\.count).max() ?? 1)
-            VStack(alignment: .leading, spacing: NBSpacing.xs) {
-                Canvas { context, size in
-                    let rows = CGFloat(max(1, days.count))
-                    let cellWidth = size.width / 24
-                    let cellHeight = size.height / rows
-                    let index = Dictionary(uniqueKeysWithValues: days.enumerated().map { ($1, $0) })
-                    for cell in report.heatmap {
-                        guard let row = index[cell.day] else { continue }
-                        let rect = CGRect(x: CGFloat(cell.hour) * cellWidth, y: CGFloat(row) * cellHeight, width: cellWidth, height: cellHeight)
-                            .insetBy(dx: 0.75, dy: 0.75)
-                        let strength = cell.count == 0 ? 0.06 : 0.25 + 0.75 * Double(cell.count) / Double(maxCount)
-                        context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(NBColor.accent.opacity(strength)))
-                    }
-                }
-                .frame(height: min(220, CGFloat(days.count) * 10 + 4))
-                HStack {
-                    ForEach([0, 6, 12, 18], id: \.self) { hour in
-                        Text(IntervalsCard.hourLabel(hour))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .font(.caption2)
-                .foregroundStyle(NBColor.secondaryText)
-                Text("Each row is a day (oldest at the top), each column an hour.")
-                    .font(.caption)
-                    .foregroundStyle(NBColor.secondaryText)
+            Chart {
+                busiestBand(stretch, top: top)
+                curve(points)
+                tagOrScrub(stretch, tallest: tallest, points: points)
             }
+            .chartXScale(domain: 0...24)
+            .chartYScale(domain: 0...top)
+            .chartYAxis(.hidden)
+            .chartXAxis {
+                AxisMarks(values: [0.0, 6, 12, 18, 24]) { value in
+                    AxisValueLabel {
+                        if let hour = value.as(Double.self) { Text(IntervalsCard.hourLabel(Int(hour))) }
+                    }
+                }
+            }
+            .chartPlotStyle { plot in
+                plot
+                    .background(Self.sky)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .chartOverlay { proxy in
+                GeometryReader { geometry in
+                    if let plotFrame = proxy.plotFrame {
+                        let plot = geometry[plotFrame]
+                        skyIcons(proxy: proxy, plot: plot)
+                        Rectangle()
+                            .fill(.clear)
+                            .contentShape(Rectangle())
+                            .frame(width: plot.width, height: plot.height)
+                            .position(x: plot.midX, y: plot.midY)
+                            // A UIKit press-and-hold: it reacts on the first touch (the SwiftUI
+                            // long-press-then-drag sometimes missed it inside the scroll view), and
+                            // a plain swipe still scrolls the page.
+                            .gesture(
+                                ScrubGesture { location in
+                                    scrubX = location.flatMap { proxy.value(atX: $0.x, as: Double.self) }.map { min(24, max(0, $0)) }
+                                }
+                            )
+                        if let scrubX, let scrubHour, let x = proxy.position(forX: scrubX) {
+                            ScrubReadout(hour: scrubHour, share: Self.share(report.feedsByHour[scrubHour], of: report.entries.count))
+                                .fixedSize()
+                                .position(
+                                    x: Self.clamped(plot.minX + x, width: Self.readoutWidth, in: plot),
+                                    y: plot.maxY + 14
+                                )
+                        }
+                    }
+                }
+            }
+            .frame(height: 160)
+            .sensoryFeedback(.selection, trigger: scrubHour)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(summary)
+            Text("The higher the curve, the more often baby feeds at that time of day. Press and hold to see each hour.")
+                .font(.caption)
+                .foregroundStyle(NBColor.secondaryText)
         }
     }
 
+    // Split out of `body` to keep the chart quick to type-check.
+
+    @ChartContentBuilder
+    private func busiestBand(_ stretch: BusiestStretch?, top: Double) -> some ChartContent {
+        if let stretch {
+            ForEach(Self.spans(of: stretch), id: \.lowerBound) { span in
+                RectangleMark(
+                    xStart: .value("Busiest starts", span.lowerBound),
+                    xEnd: .value("Busiest ends", span.upperBound),
+                    yStart: .value("Bottom", 0.0),
+                    yEnd: .value("Top", top)
+                )
+                .foregroundStyle(Self.busiestShade)
+            }
+        }
+    }
+
+    @ChartContentBuilder
+    private func curve(_ points: [CurvePoint]) -> some ChartContent {
+        ForEach(points) { point in
+            AreaMark(x: .value("Hour", point.hour), y: .value("Feeds a day", point.value))
+                .interpolationMethod(.monotone)
+                .foregroundStyle(Self.areaFill)
+            LineMark(x: .value("Hour", point.hour), y: .value("Feeds a day", point.value))
+                .interpolationMethod(.monotone)
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .foregroundStyle(NBColor.accent)
+        }
+    }
+
+    /// The "Busiest" tag, or while scrubbing the line and a dot on the curve instead.
+    @ChartContentBuilder
+    private func tagOrScrub(_ stretch: BusiestStretch?, tallest: Double, points: [CurvePoint]) -> some ChartContent {
+        if let scrubX {
+            RuleMark(x: .value("Selected", scrubX))
+                .lineStyle(StrokeStyle(lineWidth: 1.5))
+                .foregroundStyle(Color.primary.opacity(0.6))
+            PointMark(x: .value("Selected", scrubX), y: .value("Feeds a day", Self.value(at: scrubX, in: points)))
+                .symbolSize(70)
+                .foregroundStyle(NBColor.accent)
+        } else if let stretch {
+            PointMark(x: .value("Busiest", Self.tagCenter(stretch)), y: .value("Tag", tallest * 1.2))
+                .symbolSize(0)
+                .foregroundStyle(.clear)
+                // A fixed y scale and no vertical overflow handling: see `BarTotalMark`.
+                .annotation(position: .overlay, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                    BusiestTag()
+                }
+        }
+    }
+
+    private static var areaFill: LinearGradient {
+        LinearGradient(colors: [NBColor.accent.opacity(0.5), NBColor.accent.opacity(0.04)], startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Moon in the early hours and sun at midday, drawn over the sky band, each moved aside when
+    /// the "Busiest" tag would cover it.
+    @ViewBuilder
+    private func skyIcons(proxy: ChartProxy, plot: CGRect) -> some View {
+        if let moon = proxy.position(forX: iconHour(1.5, else: 22.5)) {
+            Image(systemName: "moon.stars.fill")
+                .font(.caption)
+                .foregroundStyle(Self.moonColor)
+                .position(x: plot.minX + moon, y: plot.minY + 14)
+        }
+        if let sun = proxy.position(forX: iconHour(12, else: 15)) {
+            Image(systemName: "sun.max.fill")
+                .font(.caption)
+                .foregroundStyle(Self.sunColor)
+                .position(x: plot.minX + sun, y: plot.minY + 14)
+        }
+    }
+
+    /// `hour`, or `other` when the "Busiest" tag sits within 3 hours of it.
+    private func iconHour(_ hour: Double, else other: Double) -> Double {
+        guard let stretch = report.busiestStretch, abs(Self.tagCenter(stretch) - hour) < 3 else { return hour }
+        return other
+    }
+
+    /// Roughly the readout's width, to keep it inside the chart at the edges.
+    private static let readoutWidth: CGFloat = 200
+
+    private static func clamped(_ x: CGFloat, width: CGFloat, in plot: CGRect) -> CGFloat {
+        min(max(x, plot.minX + width / 2), plot.maxX - width / 2)
+    }
+
+    struct CurvePoint: Identifiable {
+        var hour: Double
+        var value: Double
+        var id: Double { hour }
+    }
+
+    /// Hourly values sit mid-hour (9 PM's at 21.5), with matching ends at 0 and 24 so the curve
+    /// meets itself across midnight.
+    static func curvePoints(_ rhythm: [Double]) -> [CurvePoint] {
+        guard rhythm.count == 24 else { return [] }
+        let midnight = (rhythm[23] + rhythm[0]) / 2
+        let hours = rhythm.enumerated().map { CurvePoint(hour: Double($0.offset) + 0.5, value: $0.element) }
+        return [CurvePoint(hour: 0, value: midnight)] + hours + [CurvePoint(hour: 24, value: midnight)]
+    }
+
+    /// The curve's height at `x`, straight between points (close enough for the scrub dot).
+    static func value(at x: Double, in points: [CurvePoint]) -> Double {
+        guard let after = points.firstIndex(where: { $0.hour >= x }) else { return points.last?.value ?? 0 }
+        guard after > 0 else { return points[0].value }
+        let a = points[after - 1], b = points[after]
+        let t = (x - a.hour) / max(b.hour - a.hour, 0.000_1)
+        return a.value + (b.value - a.value) * t
+    }
+
+    /// The busiest stretch on the 0–24 axis: two pieces when it runs past midnight.
+    static func spans(of stretch: BusiestStretch) -> [ClosedRange<Double>] {
+        let start = Double(stretch.startHour)
+        let end = start + Double(BusiestStretch.length)
+        return end <= 24 ? [start...end] : [start...24, 0...(end - 24)]
+    }
+
+    /// Night navy, dawn rose, daytime warm, dusk rose, night again, across 12 AM to 12 AM.
+    private static var sky: LinearGradient {
+        let night = Color(light: 0xE4E8F7, dark: 0x1A2140)
+        let dawn = Color(light: 0xFBE7E3, dark: 0x33262B)
+        let day = Color(light: 0xFFF4DA, dark: 0x302A1D)
+        let dusk = Color(light: 0xF8E0E8, dark: 0x33212A)
+        return LinearGradient(
+            stops: [
+                .init(color: night, location: 0),
+                .init(color: night, location: 5.0 / 24),
+                .init(color: dawn, location: 7.0 / 24),
+                .init(color: day, location: 10.0 / 24),
+                .init(color: day, location: 16.0 / 24),
+                .init(color: dusk, location: 19.0 / 24),
+                .init(color: night, location: 21.0 / 24),
+                .init(color: night, location: 1),
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
+
+    private static let busiestShade = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.07)
+    private static let moonColor = Color(light: 0x5B67B0, dark: 0xB9C6F5)
+    private static let sunColor = Color(light: 0xD08A12, dark: 0xF2C14E)
+
+    /// "Busiest stretch: 8 PM to 11 PM, with 34% of feeds."
     private var summary: String {
-        var byHour = Array(repeating: 0, count: 24)
-        for cell in report.heatmap { byHour[cell.hour] += cell.count }
-        // The busiest 3-hour window, wrapping past midnight.
-        let windows = (0..<24).map { start in (start, (0..<3).reduce(0) { $0 + byHour[(start + $1) % 24] }) }
-        guard let best = windows.max(by: { $0.1 < $1.1 }), best.1 > 0 else { return "" }
-        let from = IntervalsCard.hourLabel(best.0)
-        let to = IntervalsCard.hourLabel((best.0 + 3) % 24)
-        return String(localized: "Busiest stretch: \(from) to \(to).")
+        guard let stretch = report.busiestStretch else { return "" }
+        let from = IntervalsCard.hourLabel(stretch.startHour)
+        let to = IntervalsCard.hourLabel(stretch.endHour)
+        let share = Self.share(stretch.feedCount, of: report.entries.count)
+        return String(localized: "Busiest stretch: \(from) to \(to), with \(share) of feeds.")
+    }
+
+    /// "34%": `count` out of `total`, whole percent.
+    static func share(_ count: Int, of total: Int) -> String {
+        (Double(count) / Double(max(total, 1))).formatted(.percent.precision(.fractionLength(0)))
+    }
+}
+
+extension FeedRhythmCard {
+    /// The middle of the stretch on the 0–24 axis. A stretch past midnight (11 PM–2 AM) has most of
+    /// its hours after midnight, so its tag sits there.
+    static func tagCenter(_ stretch: BusiestStretch) -> Double {
+        let center = Double(stretch.startHour) + Double(BusiestStretch.length) / 2
+        return center > 24 ? center - 24 : center
+    }
+}
+
+/// Press and hold, then slide: reports the touch point while held (in the attached view's own
+/// coordinates) and `nil` on release. UIKit's long press starts on the first touch even inside a
+/// scroll view, and fails (letting the page scroll) if the finger moves before it fires.
+private struct ScrubGesture: UIGestureRecognizerRepresentable {
+    let onChange: (CGPoint?) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.2
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began, .changed:
+            onChange(context.converter.localLocation)
+        default:
+            onChange(nil)
+        }
+    }
+}
+
+/// Below the chart while scrubbing: "9 PM–10 PM · 12% of feeds".
+private struct ScrubReadout: View {
+    let hour: Int
+    let share: String
+
+    var body: some View {
+        let from = IntervalsCard.hourLabel(hour)
+        let to = IntervalsCard.hourLabel((hour + 1) % 24)
+        Text("\(from)–\(to) · \(share) of feeds")
+            .font(.caption.weight(.semibold).monospacedDigit())
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(NBColor.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(NBColor.accent.opacity(0.6), lineWidth: 1))
+    }
+}
+
+/// The pill above the busiest stretch.
+private struct BusiestTag: View {
+    var body: some View {
+        Text("Busiest")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(NBColor.card)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(NBColor.accent, in: Capsule())
     }
 }
 

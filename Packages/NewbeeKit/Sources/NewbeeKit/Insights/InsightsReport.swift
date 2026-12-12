@@ -84,14 +84,22 @@ public struct FeedInterval: Sendable, Hashable, Identifiable {
     public var id: Date { at }
 }
 
-/// One cell of the hour-of-day × day heatmap.
-public struct HeatmapCell: Sendable, Hashable, Identifiable {
-    public var day: Date
-    /// 0–23.
-    public var hour: Int
-    public var count: Int
+/// The run of hours of the day with the most feeds across the range, for "When feeds happen".
+public struct BusiestStretch: Sendable, Hashable {
+    /// How many hours a stretch covers.
+    public static let length = 3
 
-    public var id: String { "\(day.timeIntervalSinceReferenceDate)-\(hour)" }
+    /// First hour of the stretch, 0–23. The stretch can run past midnight (22 covers 10 PM–1 AM).
+    public var startHour: Int
+    /// Feeds that started in the stretch over the whole range.
+    public var feedCount: Int
+
+    /// Hour the stretch ends, 0–23.
+    public var endHour: Int { (startHour + Self.length) % 24 }
+
+    public func contains(hour: Int) -> Bool {
+        (hour - startHour + 24) % 24 < Self.length
+    }
 }
 
 /// A current value next to an earlier one, for the comparison chips.
@@ -169,7 +177,8 @@ public struct InsightsReport: Sendable, Hashable {
     public var intervals: [FeedInterval]
     public var breast: BreastInsights
     public var bottle: BottleInsights
-    public var heatmap: [HeatmapCell]
+    /// Feeds that started in each clock hour (index 0 is midnight–1 AM) over the whole range.
+    public var feedsByHour: [Int]
 
     /// Feeds per elapsed day, this range against the one before it. Only days since tracking
     /// began count, so a new user's empty days don't drag either average down.
@@ -195,6 +204,35 @@ public struct InsightsReport: Sendable, Hashable {
     public var shortestInterval: TimeInterval? { intervals.map(\.length).min() }
     public var longestInterval: TimeInterval? { intervals.map(\.length).max() }
     public var isEmpty: Bool { entries.isEmpty }
+
+    /// Average feeds a day that started in each clock hour (`feedsByHour` over tracked days).
+    public var feedsPerDayByHour: [Double] {
+        feedsByHour.map { Double($0) / trackedDays }
+    }
+
+    /// `feedsPerDayByHour` blended with two hours each side (wrapping past midnight), for the
+    /// "When feeds happen" curve. Keeps the same total, so the curve's area still means feeds a day.
+    public var feedRhythm: [Double] {
+        let weights: [Double] = [1, 3, 5, 3, 1]
+        let total = weights.reduce(0, +)
+        let perHour = feedsPerDayByHour
+        return (0..<24).map { hour in
+            weights.enumerated().reduce(0) { sum, item in
+                sum + item.element * perHour[(hour + item.offset - weights.count / 2 + 24) % 24]
+            } / total
+        }
+    }
+
+    /// The busiest few hours of the day, wrapping past midnight; the earliest one on a tie.
+    /// `nil` with no feeds.
+    public var busiestStretch: BusiestStretch? {
+        var best: BusiestStretch?
+        for start in 0..<24 {
+            let count = (0..<BusiestStretch.length).reduce(0) { $0 + feedsByHour[(start + $1) % 24] }
+            if count > (best?.feedCount ?? 0) { best = BusiestStretch(startHour: start, feedCount: count) }
+        }
+        return best
+    }
 
     /// `trackingStart` is the first feed ever logged (not only the ones in `all`); `nil` treats
     /// every day as tracked.
@@ -232,7 +270,11 @@ public struct InsightsReport: Sendable, Hashable {
         }
         self.breast = breast
         self.bottle = bottle
-        heatmap = Self.heatmap(entries, interval: interval, calendar: calendar)
+        var feedsByHour = Array(repeating: 0, count: 24)
+        for entry in entries {
+            feedsByHour[calendar.component(.hour, from: entry.start)] += 1
+        }
+        self.feedsByHour = feedsByHour
 
         let previous = range.previousInterval(endingAt: now, calendar: calendar)
         let previousCount = past.count { Self.contains(previous, $0.start) }
@@ -314,24 +356,6 @@ public struct InsightsReport: Sendable, Hashable {
             }
         }
         return buckets
-    }
-
-    private static func heatmap(_ entries: [FeedEntry], interval: DateInterval, calendar: Calendar) -> [HeatmapCell] {
-        var counts: [Date: [Int: Int]] = [:]
-        for entry in entries {
-            let day = calendar.startOfDay(for: entry.start)
-            let hour = calendar.component(.hour, from: entry.start)
-            counts[day, default: [:]][hour, default: 0] += 1
-        }
-        var cells: [HeatmapCell] = []
-        var day = calendar.startOfDay(for: interval.start)
-        while day <= interval.end {
-            for hour in 0..<24 {
-                cells.append(HeatmapCell(day: day, hour: hour, count: counts[day]?[hour] ?? 0))
-            }
-            day = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
-        }
-        return cells
     }
 }
 

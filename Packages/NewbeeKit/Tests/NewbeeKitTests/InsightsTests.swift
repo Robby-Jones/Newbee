@@ -245,13 +245,52 @@ struct InsightsReportTests {
         #expect(InsightsReport(entries: [], range: .month, now: at(12), calendar: utc).isEmpty)
     }
 
-    @Test func heatmapCountsFeedsByDayAndHour() {
+    @Test func feedsByHourCountsEveryDayTogether() {
         let entries = [breast(at(2.1), left: 600, right: 0), bottle(at(2.9), ml: 60), breast(at(14, day: -1), left: 600, right: 0)]
         let report = InsightsReport(entries: entries, range: .week, now: at(20), calendar: utc)
-        #expect(report.heatmap.count == 7 * 24)
-        #expect(report.heatmap.first { $0.day == midnight && $0.hour == 2 }?.count == 2)
-        #expect(report.heatmap.first { $0.day == at(0, day: -1) && $0.hour == 14 }?.count == 1)
-        #expect(report.heatmap.reduce(0) { $0 + $1.count } == 3)
+        #expect(report.feedsByHour.count == 24)
+        #expect(report.feedsByHour[2] == 2)
+        #expect(report.feedsByHour[14] == 1)
+        #expect(report.feedsByHour.reduce(0, +) == 3)
+    }
+
+    @Test func busiestStretchIsTheThreeHoursWithMostFeeds() {
+        let entries = [
+            breast(at(1), left: 600, right: 0),
+            breast(at(20.5), left: 600, right: 0), bottle(at(21.2, day: -1), ml: 60), breast(at(22.9, day: -2), left: 600, right: 0),
+        ]
+        let report = InsightsReport(entries: entries, range: .week, now: at(23.5), calendar: utc)
+        // 8 PM–11 PM holds three feeds; 9 PM–12 AM holds only two.
+        #expect(report.busiestStretch == BusiestStretch(startHour: 20, feedCount: 3))
+        #expect(report.busiestStretch?.endHour == 23)
+        #expect(InsightsReport(entries: [], range: .week, now: at(12), calendar: utc).busiestStretch == nil)
+    }
+
+    @Test func feedRhythmAveragesPerDayAndSmoothsAcrossMidnight() {
+        // Two feeds at 11 PM over a 7-day range with every day tracked.
+        let entries = [breast(at(23.2, day: -1), left: 600, right: 0), bottle(at(23.6, day: -2), ml: 60)]
+        let report = InsightsReport(entries: entries, range: .week, now: at(12), calendar: utc)
+        let perDay = 2 / report.trackedDays
+        #expect(abs(report.feedsPerDayByHour[23] - perDay) < 0.000_1)
+        let rhythm = report.feedRhythm
+        #expect(rhythm.count == 24)
+        // Same total as the raw hours, spread over 9 PM to 1 AM, peaking at 11 PM.
+        #expect(abs(rhythm.reduce(0, +) - perDay) < 0.000_1)
+        #expect(rhythm.firstIndex(of: rhythm.max()!) == 23)
+        #expect(rhythm[1] > 0 && rhythm[21] > 0)
+        #expect(rhythm[2] == 0 && rhythm[20] == 0)
+    }
+
+    @Test func busiestStretchWrapsPastMidnight() {
+        let entries = [breast(at(23.5, day: -1), left: 600, right: 0), breast(at(0.5), left: 600, right: 0), bottle(at(1.5), ml: 60)]
+        let report = InsightsReport(entries: entries, range: .week, now: at(12), calendar: utc)
+        let stretch = report.busiestStretch
+        #expect(stretch == BusiestStretch(startHour: 23, feedCount: 3))
+        #expect(stretch?.endHour == 2)
+        #expect(stretch?.contains(hour: 23) == true)
+        #expect(stretch?.contains(hour: 1) == true)
+        #expect(stretch?.contains(hour: 2) == false)
+        #expect(stretch?.contains(hour: 22) == false)
     }
 
     @Test func futureFeedsAreIgnored() {

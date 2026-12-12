@@ -392,6 +392,30 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.terminate()
     }
 
+    /// Insights → "When feeds happen" (hourly bars with the busiest stretch) on each multi-day range.
+    @MainActor
+    func testInsightsFeedTimes() throws {
+        let app = launch()
+        app.tabBars.buttons["Insights"].tap()
+        let feedsCard = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Feeds '")).firstMatch
+        XCTAssertTrue(feedsCard.waitForExistence(timeout: 10))
+        for (range, name) in [("7 d", "7d"), ("14 d", "14d"), ("30 d", "30d")] {
+            app.buttons[range].firstMatch.tap()
+            settle()
+            let card = app.staticTexts["When feeds happen"].firstMatch
+            for _ in 0..<10 where !(card.exists && card.isHittable && card.frame.minY < app.frame.height * 0.4) {
+                app.swipeUp(velocity: .slow)
+            }
+            settle()
+            capture("insights-\(name)-feed-times")
+            // Back to the top for the next range.
+            for _ in 0..<10 where !feedsCard.isHittable {
+                app.swipeDown(velocity: .fast)
+            }
+        }
+        app.terminate()
+    }
+
     /// History → Calendar → Day: the hour grid for today and yesterday, then the "Open day" page
     /// from the Week tab.
     @MainActor
