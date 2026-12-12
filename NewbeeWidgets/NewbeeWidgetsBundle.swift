@@ -5,5 +5,6 @@ import WidgetKit
 struct NewbeeWidgetsBundle: WidgetBundle {
     var body: some Widget {
         FeedingLiveActivity()
+        FeedingHomeWidget()
     }
 }

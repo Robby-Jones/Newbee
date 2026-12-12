@@ -2,6 +2,7 @@ import Foundation
 import NewbeeKit
 import NewbeeShared
 import SwiftData
+import UIKit
 
 /// The app's composition root. One instance is shared by the UI and by App Intents
 /// (which run in the app process), so every command goes through the same services.
@@ -19,6 +20,9 @@ final class AppDependencies {
     let liveActivity: any LiveActivitySyncing
     /// The single owner of the active feeding session (docs/TIMER_ENGINE.md).
     let sessionManager: FeedingSessionManager
+    /// What Lock Screen and Dynamic Island buttons reach: `sessionManager`, then an iCloud send.
+    /// Kept here because `LiveActivityIntentRouter` holds it weakly.
+    let liveActivityButtons: LiveActivityButtons
     /// Launch, foreground and clock-change reconciliation.
     let recovery: RecoveryCoordinator
     /// Shared by recovery and the Live Activity's "Still feeding?" hint so both agree on thresholds.
@@ -45,6 +49,9 @@ final class AppDependencies {
     let cloudSharing: CloudSharing?
     /// Who is on duty tonight (docs/NIGHT_SHIFT.md).
     let nightShift: NightShiftModel
+    /// Keeps the Home Screen widget in step with the feeds. `nil` for in-memory stores
+    /// (previews, UI and integration tests), which have no widget to feed.
+    let homeWidget: HomeWidgetSync?
 
     init(
         clock: any AppClock = SystemClock(),
@@ -191,14 +198,46 @@ final class AppDependencies {
         (activity as? LiveActivityCoordinator)?.startingSide = { [preferences] in
             preferences.startingSide
         }
+        // The Home Screen widget hears about every change the Live Activity does, so it wraps
+        // the Live Activity's sync (only for the real store: the widget reads the App Group).
+        var homeWidget: HomeWidgetSync?
+        if isAppStore, let store = HomeWidgetStore.appGroup {
+            let widget = HomeWidgetSync(wrapping: activity, store: store)
+            widget.babyName = { [container] in
+                guard let context = container?.mainContext else { return "" }
+                return Baby.primary(in: context)?.name ?? ""
+            }
+            widget.countFrom = { [preferences] in preferences.reminders.basis }
+            widget.theme = { [preferences] in preferences.colorTheme }
+            widget.appearance = { [preferences] in
+                switch preferences.appearance {
+                case .system: .system
+                case .light: .light
+                case .dark: .dark
+                }
+            }
+            homeWidget = widget
+        }
+        self.homeWidget = homeWidget
         // Bottles too: the Live Activity counts from the latest feed of either kind.
         let manager = FeedingSessionManager(
-            repository: repository, clock: clock, liveActivity: activity, reminders: reminders, bottles: bottleRepository
+            repository: repository, clock: clock, liveActivity: homeWidget ?? activity, reminders: reminders, bottles: bottleRepository
         )
         manager.startingSide = preferences.startingSide
+        // The widget redraws as soon as a change is saved, without waiting for the reminders
+        // and the Live Activity, so it's current when the parent goes back to the Home Screen.
+        if let widgetSync = homeWidget ?? (activity as? HomeWidgetSync) {
+            manager.feedsWillSync = { [weak widgetSync] snapshot, lastBottle in
+                widgetSync?.update(snapshot, lastBottle: lastBottle)
+            }
+        }
         recoveryPolicy = policy
         self.liveActivity = activity
         sessionManager = manager
+        // A button may be all iOS woke the app for: the change goes to iCloud before it returns.
+        liveActivityButtons = LiveActivityButtons(manager: manager) { [engine] in
+            engine?.sendBeforeSuspending()
+        }
         recovery = RecoveryCoordinator(manager: manager, policy: policy)
     }
 
@@ -210,10 +249,30 @@ final class AppDependencies {
         return FileManager.default.fileExists(atPath: file.url.path)
     }
 
-    /// Routes Lock Screen and Dynamic Island buttons to `sessionManager`. Called from
+    /// A bottle was logged, edited, deleted or restored (Home, History, Calendar). It may now be,
+    /// or no longer be, the last feed, so the feed reminder is moved first, then the Live
+    /// Activity's since-last-feed count. `logged` names a newly logged bottle, which may bring
+    /// the Live Activity back.
+    func bottlesDidChange(logged: UUID? = nil) async {
+        await withBackgroundTime("Newbee bottle") {
+            await reminders.reschedule()
+            await sessionManager.bottlesDidChange(logged: logged)
+        }
+    }
+
+    /// Runs `work`, asking iOS for a little time so it finishes even if the app goes to the
+    /// background meanwhile (the parent locks the phone right after saving), or was only woken
+    /// in the background for it.
+    func withBackgroundTime(_ name: String, _ work: () async -> Void) async {
+        let time = BackgroundTime(name)
+        await work()
+        time.end()
+    }
+
+    /// Routes Lock Screen and Dynamic Island buttons to `sessionManager`, then iCloud. Called from
     /// `NewbeeApp.init`, which runs even when iOS launches the app in the background just to
     /// perform a Live Activity intent (a view `.task` might never run then).
     func registerLiveActivityIntents() {
-        LiveActivityIntentRouter.register(sessionManager)
+        LiveActivityIntentRouter.register(liveActivityButtons)
     }
 }

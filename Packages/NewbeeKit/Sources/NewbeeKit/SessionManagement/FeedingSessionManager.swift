@@ -58,6 +58,11 @@ public final class FeedingSessionManager {
     /// Read only for the Live Activity: a bottle can be the latest feed it counts from.
     @ObservationIgnored private let bottles: (any BottleRepository)?
     @ObservationIgnored private var effectsTail: Task<Void, Never>?
+    /// Called right away, in command order, with what the Live Activity is about to be synced
+    /// to: the open feed, or else the last finished breastfeed and the latest bottle. Unlike the
+    /// sync itself it doesn't wait for earlier side effects (reminders first, then the Live
+    /// Activity), so the Home Screen widget can redraw at once.
+    @ObservationIgnored public var feedsWillSync: (@MainActor (_ snapshot: SessionSnapshot?, _ lastBottle: BottleEntry?) -> Void)?
     /// Session ID → when the parent answered "Keep going" (consumed by `RecoveryCoordinator`).
     @ObservationIgnored var recoveryAcknowledgements: [UUID: Date] = [:]
 
@@ -388,13 +393,20 @@ public final class FeedingSessionManager {
         if case .sync(let snapshot, _) = activity, (snapshot?.status ?? .completed) == .completed {
             lastBottle = latestBottle()
         }
+        if case .sync(let snapshot, _) = activity {
+            feedsWillSync?(snapshot, lastBottle)
+        }
         effectsTail = Task { @MainActor [liveActivity, reminders, lastBottle] in
             await previous?.value
-            if case let .sync(snapshot, mode) = activity {
-                await liveActivity.sync(snapshot, lastBottle: lastBottle, mode: mode)
-            }
+            // Reminders first: they're quick, and a reminder at the wrong time matters more than
+            // a Live Activity a moment late. When iOS wakes the app in the background (a feed
+            // from the other parent's phone, a Lock Screen button), it may suspend it again
+            // before slower Live Activity work is done.
             if shouldReschedule {
                 await reminders.feedingDataDidChange(activeSession: active, lastCompletedSession: lastCompleted)
+            }
+            if case let .sync(snapshot, mode) = activity {
+                await liveActivity.sync(snapshot, lastBottle: lastBottle, mode: mode)
             }
         }
     }

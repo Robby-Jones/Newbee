@@ -81,6 +81,67 @@ final class ReviewScreenshots: ScreenshotTestCase {
         }
     }
 
+    /// The Live Activity's small layout for CarPlay and Apple Watch, drawn in the app on mock
+    /// Dashboard and Smart Stack tiles (`LiveActivityReviewGallery`).
+    @MainActor
+    func testCarPlayLiveActivity() throws {
+        let app = launch(["-liveActivityReview", "carPlay"])
+        let page = app.descendants(matching: .any)["liveActivityReview.carPlay"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 15))
+        settle()
+        capture("carplay-live-activity")
+        app.terminate()
+    }
+
+    /// The Home Screen widget, small and medium, drawn in the app on a mock Home Screen
+    /// (`LiveActivityReviewGallery`): every state in light, then dark, then other color themes.
+    @MainActor
+    func testHomeScreenWidget() throws {
+        for page in ["homeWidgetLight", "homeWidgetDark", "homeWidgetThemes"] {
+            let app = launch(["-liveActivityReview", page])
+            let widgets = app.descendants(matching: .any)["liveActivityReview.homeWidget"].firstMatch
+            XCTAssertTrue(widgets.waitForExistence(timeout: 15))
+            settle()
+            capture("home-widget-\(page.dropFirst("homeWidget".count).lowercased())")
+            app.terminate()
+        }
+    }
+
+    /// Discard top left on the timer and on the Feed saved summary, and its confirmation.
+    @MainActor
+    func testDiscardButtons() throws {
+        let app = launch()
+        let breastfeed = app.buttons["breastfeedButton"].firstMatch
+        XCTAssertTrue(breastfeed.waitForExistence(timeout: 15))
+        breastfeed.tap()
+        let startLeft = app.buttons["sideButton.left"].firstMatch
+        XCTAssertTrue(startLeft.waitForExistence(timeout: 10))
+        startLeft.tap()
+        settle()
+        capture("discard-timer")
+        app.buttons["timer.discard"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Discard feed"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("discard-timer-confirm")
+        // On iPhone the dialog can show as a popover with no Cancel button: a tap outside
+        // dismisses it.
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists {
+            cancel.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
+        }
+        let confirm = app.buttons["Discard feed"].firstMatch
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        let end = app.buttons["End feed"].firstMatch
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        end.tap()
+        XCTAssertTrue(app.buttons["summary.discard"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("discard-summary")
+        app.terminate()
+    }
+
     /// The pink theme: Settings → Appearance with the theme and icon pickers, then each tab in
     /// pink. The simulator's appearance (light or dark) comes from the workflow input.
     @MainActor
@@ -188,7 +249,9 @@ final class ReviewScreenshots: ScreenshotTestCase {
         XCTAssertTrue(app.staticTexts["settings.infoText"].firstMatch.waitForExistence(timeout: 5))
         settle()
         capture("settings-info-notifications-popover")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        // The popover covers the top of this short page (title and back button), so tap the
+        // empty space below the section to close it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
         settle()
         app.navigationBars["Notifications"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
@@ -325,6 +388,54 @@ final class ReviewScreenshots: ScreenshotTestCase {
             for _ in 0..<8 where !feedsCard.isHittable {
                 app.swipeDown(velocity: .fast)
             }
+        }
+        app.terminate()
+    }
+
+    /// Insights → "When feeds happen" (hourly bars with the busiest stretch) on each multi-day range.
+    @MainActor
+    func testInsightsFeedTimes() throws {
+        let app = launch()
+        app.tabBars.buttons["Insights"].tap()
+        let feedsCard = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Feeds '")).firstMatch
+        XCTAssertTrue(feedsCard.waitForExistence(timeout: 10))
+        for (range, name) in [("7 d", "7d"), ("14 d", "14d"), ("30 d", "30d")] {
+            app.buttons[range].firstMatch.tap()
+            settle()
+            let card = app.staticTexts["When feeds happen"].firstMatch
+            for _ in 0..<10 where !(card.exists && card.isHittable && card.frame.minY < app.frame.height * 0.4) {
+                app.swipeUp(velocity: .slow)
+            }
+            settle()
+            capture("insights-\(name)-feed-times")
+            // Back to the top for the next range.
+            for _ in 0..<10 where !feedsCard.isHittable {
+                app.swipeDown(velocity: .fast)
+            }
+        }
+        app.terminate()
+    }
+
+    /// Insights on 7 d: each card's restyled chart (Time between feeds curve, Breastfeeding ring,
+    /// Bottles bars), one capture per card scrolled near the top.
+    @MainActor
+    func testInsightsInteractiveCharts() throws {
+        let app = launch()
+        app.tabBars.buttons["Insights"].tap()
+        let feedsCard = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Feeds '")).firstMatch
+        XCTAssertTrue(feedsCard.waitForExistence(timeout: 10))
+        app.buttons["7 d"].firstMatch.tap()
+        settle()
+        capture("insights-7d-feeds-card")
+        for (title, name) in [("Time between feeds", "intervals"), ("Breastfeeding", "breast"), ("Bottles", "bottles")] {
+            // Short drags, so the card stops near the top instead of scrolling past it.
+            let card = app.staticTexts[title].firstMatch
+            for _ in 0..<20 where !(card.exists && card.frame.minY < app.frame.height * 0.3) {
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+            }
+            settle()
+            capture("insights-7d-\(name)-card")
         }
         app.terminate()
     }

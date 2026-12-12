@@ -61,7 +61,12 @@ it, in three parts:
   and retries after network errors.
 
 - **When it syncs.** A save is sent within a second while the app is open, and before iOS
-  suspends the app when it goes to the background (also after a Lock Screen button). Another
+  suspends the app when it goes to the background. A Lock Screen or Dynamic Island button starts
+  its send before the button's intent returns, holding a background task until it is done
+  (`LiveActivityButtons`, `CloudSyncEngine.sendBeforeSuspending`): iOS often launches the app
+  only to run the button and suspends it right after, so a send that waited for the usual short
+  pause after a save never ran, and a feed ended from the Lock Screen reached iCloud only the
+  next time the app was opened. Another
   phone's change arrives by silent push (the `remote-notification` background mode and
   `aps-environment` entitlement); opening the app also checks.
 - **After changes arrive**, `AppDependencies.cloudSyncDidImport()` merges duplicate baby profiles,

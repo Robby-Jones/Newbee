@@ -14,12 +14,11 @@ struct NewbeeApp: App {
     @State private var bottleModel = BottleLogUIModel(
         log: AppDependencies.shared.bottleLog,
         preferences: AppDependencies.shared.preferences,
-        // A bottle counts as the last feed for reminders and the Live Activity's count.
+        // A bottle counts as the last feed for reminders and the Live Activity's count. A newly
+        // logged bottle that is the latest feed brings the Live Activity back if it was swiped
+        // away or expired.
         onChange: { logged in
-            Task { await AppDependencies.shared.reminders.reschedule() }
-            // A newly logged bottle that is the latest feed brings the Live Activity back if it
-            // was swiped away or expired.
-            Task { await AppDependencies.shared.sessionManager.bottlesDidChange(logged: logged) }
+            Task { await AppDependencies.shared.bottlesDidChange(logged: logged) }
         }
     )
     @State private var pumpModel = PumpLogUIModel(
@@ -81,7 +80,9 @@ struct NewbeeApp: App {
                         dependencies.cloudEngine?.appBecameActive()
                     } else if phase == .background {
                         // Sends what was just logged before iOS suspends the app.
-                        Task { await dependencies.cloudEngine?.sendNow() }
+                        dependencies.cloudEngine?.sendBeforeSuspending()
+                        // Picks up a new baby name on the Home Screen widget.
+                        dependencies.homeWidget?.settingsDidChange()
                     }
                 }
                 // Re-draws the since-last-feed count from the newly chosen start or end.
@@ -91,6 +92,10 @@ struct NewbeeApp: App {
                 // Re-draws the Lock Screen Live Activity in the newly chosen color theme.
                 .onChange(of: dependencies.preferences.colorTheme) {
                     Task { await dependencies.sessionManager.reload() }
+                }
+                // Settings → Appearance → Mode: the Home Screen widget follows it.
+                .onChange(of: dependencies.preferences.appearance) {
+                    dependencies.homeWidget?.settingsDidChange()
                 }
                 // Settings → Appearance → Live Activity: re-draws it in the newly picked color.
                 .onChange(of: dependencies.preferences.liveActivityColor) {
