@@ -343,17 +343,23 @@ private struct BreastCard: View {
         let breast = report.breast
         InsightCard(title: "Breastfeeding", summary: summary) {
             HStack(alignment: .center, spacing: NBSpacing.l) {
-                Chart {
-                    sector(.left, breast.totalLeft)
-                    sector(.right, breast.totalRight)
+                // Right first, then turned so Left always sits on the left (`SideRing`). The
+                // center text and the touch layer stay outside the turn.
+                ZStack {
+                    Chart {
+                        sector(.right, breast.totalRight)
+                        sector(.left, breast.totalLeft)
+                    }
+                    .rotationEffect(.degrees(SideRing.rotationDegrees(leftShare: breast.leftShare)))
+                    ringCenter(breast)
                 }
-                .chartBackground { _ in ringCenter(breast) }
-                .chartOverlay { proxy in
+                .overlay {
                     GeometryReader { geometry in
-                        if let plotFrame = proxy.plotFrame {
-                            let plot = geometry[plotFrame]
-                            ScrubArea(plot: plot) { location in
-                                heldSide = location.flatMap { Self.side(at: $0, in: plot.size, leftShare: breast.leftShare) }
+                        let size = geometry.size
+                        ScrubArea(plot: CGRect(origin: .zero, size: size)) { location in
+                            heldSide = location.flatMap { point in
+                                let turn = SideRing.turn(dx: point.x - size.width / 2, dy: point.y - size.height / 2)
+                                return SideRing.side(atTurn: turn, leftShare: breast.leftShare)
                             }
                         }
                     }
@@ -410,18 +416,6 @@ private struct BreastCard: View {
             }
             .font(.caption.weight(.semibold).monospacedDigit())
         }
-    }
-
-    /// The side under `point` on the ring: the ring starts at 12 o'clock and runs clockwise, Left
-    /// first. `nil` with no breastfeeding time.
-    static func side(at point: CGPoint, in size: CGSize, leftShare: Double?) -> Side? {
-        guard let leftShare else { return nil }
-        let dx = point.x - size.width / 2
-        let dy = point.y - size.height / 2
-        // Clockwise from 12 o'clock, 0..<1.
-        var turn = atan2(dx, -dy) / (2 * .pi)
-        if turn < 0 { turn += 1 }
-        return turn < leftShare ? .left : .right
     }
 
     private func sideStat(_ side: Side, _ value: TimeInterval?) -> some View {
