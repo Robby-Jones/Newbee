@@ -557,7 +557,9 @@ final class ReviewScreenshots: ScreenshotTestCase {
         reveal(pumpRow, in: app)
         pumpRow.tap()
         XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
-        pumpRow.swipeUp()
+        // Swipe on the switch row, not the duration row: a swipe there can land as a tap and
+        // close the wheel again.
+        app.switches["pump.hasDuration"].firstMatch.swipeUp()
         settle()
         capture("duration-pump-wheel")
         app.buttons["Cancel"].firstMatch.tap()

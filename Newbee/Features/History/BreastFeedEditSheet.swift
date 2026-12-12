@@ -197,7 +197,8 @@ struct BreastFeedEditSheet: View {
                     seconds: binding,
                     isExpanded: Binding(
                         get: { expandedSide == side },
-                        set: { expandedSide = $0 ? side : (expandedSide == side ? nil : expandedSide) }
+                        // Closing any row (or typing in one) closes the open wheel.
+                        set: { expandedSide = $0 ? side : nil }
                     ),
                     range: 0...Self.maxSideDuration,
                     accessibilityID: "breastEdit.duration.\(side.rawValue)"
