@@ -516,6 +516,73 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.terminate()
     }
 
+    /// Duration on Bottle, Pumping and the past-breastfeed sheet: the wheel that opens on a tap,
+    /// typing minutes on the number pad, and the value afterwards.
+    @MainActor
+    func testDurationEntry() throws {
+        let app = launch()
+        let bottle = app.buttons["logBottleButton"].firstMatch
+        XCTAssertTrue(bottle.waitForExistence(timeout: 10))
+        bottle.tap()
+        let toggle = app.switches["bottle.hasDuration"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        reveal(toggle, in: app)
+        if (toggle.value as? String) != "1" {
+            // The switch itself sits at the trailing edge of the row.
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
+        toggle.swipeUp()
+        settle()
+        app.pickerWheels.element(boundBy: 1).adjust(toPickerWheelValue: "25 min")
+        settle()
+        capture("duration-bottle-wheel")
+
+        let bottleMinutes = app.textFields["bottle.duration.minutes"].firstMatch
+        XCTAssertTrue(bottleMinutes.waitForExistence(timeout: 5))
+        bottleMinutes.tap()
+        bottleMinutes.typeText("45")
+        settle()
+        capture("duration-bottle-typing")
+        app.buttons["keyboard.done"].firstMatch.tap()
+        settle()
+        capture("duration-bottle-typed")
+        app.buttons["Cancel"].firstMatch.tap()
+
+        let pump = app.buttons["logPumpButton"].firstMatch
+        XCTAssertTrue(pump.waitForExistence(timeout: 5))
+        pump.tap()
+        let pumpRow = app.buttons["pump.duration"].firstMatch
+        XCTAssertTrue(pumpRow.waitForExistence(timeout: 5))
+        reveal(pumpRow, in: app)
+        pumpRow.tap()
+        XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
+        pumpRow.swipeUp()
+        settle()
+        capture("duration-pump-wheel")
+        app.buttons["Cancel"].firstMatch.tap()
+
+        let breastfeed = app.buttons["breastfeedButton"].firstMatch
+        XCTAssertTrue(breastfeed.waitForExistence(timeout: 5))
+        breastfeed.tap()
+        let addPast = app.buttons["timer.addPastFeed"].firstMatch
+        XCTAssertTrue(addPast.waitForExistence(timeout: 5))
+        addPast.tap()
+        let left = app.buttons["breastEdit.duration.left"].firstMatch
+        XCTAssertTrue(left.waitForExistence(timeout: 5))
+        left.tap()
+        XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("duration-breast-wheel")
+        let rightMinutes = app.textFields["breastEdit.duration.right.minutes"].firstMatch
+        XCTAssertTrue(rightMinutes.waitForExistence(timeout: 5))
+        rightMinutes.tap()
+        rightMinutes.typeText("12")
+        settle()
+        capture("duration-breast-typing")
+        app.terminate()
+    }
+
     /// Scrolls the list until `element` can be tapped.
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {

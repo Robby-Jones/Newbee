@@ -11,6 +11,7 @@ struct LogBottleSheet: View {
     @State private var amountText: String
     @State private var hasDuration: Bool
     @State private var durationMinutes: Int
+    @State private var durationWheelOpen = false
     @State private var confirmingDelete = false
     @FocusState private var amountFocused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -151,14 +152,26 @@ struct LogBottleSheet: View {
                 Toggle("Duration", isOn: $hasDuration.animation())
                     .accessibilityIdentifier("bottle.hasDuration")
                 if hasDuration {
-                    Stepper(value: $durationMinutes, in: 1...Int(model.log.rules.maximumDuration / 60)) {
-                        Text(DurationText.short(TimeInterval(durationMinutes * 60)))
-                            .monospacedDigit()
+                    DurationField(
+                        seconds: durationSeconds,
+                        isExpanded: $durationWheelOpen,
+                        range: 60...model.log.rules.maximumDuration,
+                        accessibilityID: "bottle.duration"
+                    ) {
+                        Text("How long")
                     }
-                    .accessibilityIdentifier("bottle.duration")
                 }
             }
         }
+        // Turning Duration on opens the wheel, so setting it is one more scroll, not a tap.
+        .onChange(of: hasDuration) { _, isOn in durationWheelOpen = isOn }
+    }
+
+    private var durationSeconds: Binding<TimeInterval> {
+        Binding(
+            get: { TimeInterval(durationMinutes * 60) },
+            set: { durationMinutes = max(1, Int(($0 / 60).rounded())) }
+        )
     }
 
     /// Always visible and roomy, with one-tap tags (docs/UX_SPEC.md §3.4).

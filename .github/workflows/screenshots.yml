@@ -18,6 +18,10 @@ on:
         options:
           - AppStoreScreenshots
           - ReviewScreenshots
+      only:
+        description: Optional single test in that class, e.g. testDurationEntry (blank runs them all)
+        type: string
+        default: ""
       appearance:
         description: Light or dark mode
         type: choice
@@ -83,13 +87,14 @@ jobs:
         env:
           TEST_RUNNER_NEWBEE_SCREENSHOTS: "1"
           TEST_RUNNER_NEWBEE_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+          ONLY_TEST: ${{ inputs.only }}
         run: |
           set -o pipefail
           xcodebuild test \
             -project Newbee.xcodeproj \
             -scheme Newbee \
             -destination "id=${{ steps.sim.outputs.udid }}" \
-            -only-testing:NewbeeUITests/${{ inputs.test || 'AppStoreScreenshots' }} \
+            -only-testing:"NewbeeUITests/${{ inputs.test || 'AppStoreScreenshots' }}${ONLY_TEST:+/$ONLY_TEST}" \
             -resultBundlePath Screenshots.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             NEWBEE_CLOUDKIT_CONTAINER= \
