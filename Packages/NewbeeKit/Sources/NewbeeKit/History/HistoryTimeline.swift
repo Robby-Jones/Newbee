@@ -59,4 +59,23 @@ public enum HistoryTimeline {
         }
         return days
     }
+
+    /// How many entries Home's Recent list shows.
+    public static let recentLimit = 5
+
+    /// Home's Recent list: the latest `limit` feeds and pumping sessions together, newest first,
+    /// leaving out anything that starts after `now`. Every feed passed counts for the gaps, so
+    /// the oldest feed shown still says how long after the one before it came.
+    public static func recent(
+        feeds: [FeedEntry],
+        pumps: [PumpEntry],
+        now: Date,
+        limit: Int = recentLimit
+    ) -> [HistoryItem] {
+        let items = days(
+            feeds: feeds.filter { $0.start <= now },
+            pumps: pumps.filter { $0.startedAt <= now }
+        ).flatMap(\.items)
+        return Array(items.prefix(max(limit, 0)))
+    }
 }

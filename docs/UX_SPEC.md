@@ -145,7 +145,7 @@ Skip (steps 1 and 2) and Start tracking both save whatever was entered. Shown on
 name and age at the top; a centered **Time since last feed** card ("2 h 14 min", "Breast · L 12 min · R 9 min ·
 9:41 PM"); three big round buttons **Left / Right / Bottle**, each captioned with when it was last
 used ("2 h ago"), the suggested side filled and tagged "Suggested"; Today's totals in one compact
-card; and the three most recent entries with their notes. While a feed runs, the Time since last feed card
+card; and the five most recent entries (breastfeeds, bottles and pumping) with their notes, each opening its edit sheet on tap. While a feed runs, the Time since last feed card
 becomes the live feed card and Left/Right open the timer instead of switching sides. The sketch
 below is the earlier layout.
 

@@ -161,15 +161,21 @@ extension FeedingSession {
     }
 
     /// Finished pumping sessions, newest first; optionally only those that started in
-    /// `start ..< end`.
-    static func completedPumps(from start: Date = .distantPast, to end: Date = .distantFuture) -> FetchDescriptor<FeedingSession> {
+    /// `start ..< end`, and at most `limit` of them.
+    static func completedPumps(
+        from start: Date = .distantPast,
+        to end: Date = .distantFuture,
+        limit: Int? = nil
+    ) -> FetchDescriptor<FeedingSession> {
         let completed = SessionStatus.completed.rawValue
         let pump = FeedingKind.pump.rawValue
-        return FetchDescriptor<FeedingSession>(
+        var descriptor = FetchDescriptor<FeedingSession>(
             predicate: #Predicate {
                 $0.statusRaw == completed && $0.kindRaw == pump && $0.startedAt >= start && $0.startedAt < end
             },
             sortBy: [SortDescriptor(\.startedAt, order: .reverse)]
         )
+        descriptor.fetchLimit = limit
+        return descriptor
     }
 }
