@@ -10,9 +10,12 @@ import SwiftUI
 struct DashboardView: View {
     @Environment(FeedingSessionUIModel.self) private var sessionModel: FeedingSessionUIModel?
     @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
+    @Environment(PumpLogUIModel.self) private var pumpModel: PumpLogUIModel?
     @Environment(NightShiftModel.self) private var nightShift: NightShiftModel?
     /// Enough recent feeds for "today" and the rolling 24 hours, even on a very busy day.
     @Query(FeedingSession.completedFeeds(limit: 80)) private var recent: [FeedingSession]
+    /// The latest pumping sessions for Recent, with a few spare in case some start in the future.
+    @Query(FeedingSession.completedPumps(limit: HistoryTimeline.recentLimit + 5)) private var recentPumps: [FeedingSession]
     @Query(sort: \Baby.createdAt) private var babies: [Baby]
     /// The breastfeed open in the edit sheet, from a tap in Recent.
     @State private var editing: SessionSnapshot?
@@ -41,7 +44,11 @@ struct DashboardView: View {
                         NightShiftCardView(model: nightShift, now: now, entries: entries, volumeUnit: bottleModel?.unit ?? .milliliters)
                     }
                     RecentSection(
-                        entries: Array(entries.filter { $0.start <= now }.prefix(3)),
+                        items: HistoryTimeline.recent(
+                            feeds: entries,
+                            pumps: recentPumps.compactMap(\.pumpEntry),
+                            now: now
+                        ),
                         canEdit: canEdit,
                         onEdit: edit
                     )
@@ -56,12 +63,24 @@ struct DashboardView: View {
         .breastFeedEditSheet($editing)
     }
 
-    private func canEdit(_ entry: FeedEntry) -> Bool {
-        entry.kind == .bottle ? bottleModel != nil : sessionModel != nil
+    private func canEdit(_ item: HistoryItem) -> Bool {
+        switch item {
+        case .pump: pumpModel != nil
+        case .feed(let row): row.entry.kind == .bottle ? bottleModel != nil : sessionModel != nil
+        }
     }
 
-    /// The same edit sheets as History: bottles through the bottle log, breastfeeds here.
-    private func edit(_ entry: FeedEntry) {
+    /// The same edit sheets as History: bottles through the bottle log, pumping through the
+    /// pump log, breastfeeds here.
+    private func edit(_ item: HistoryItem) {
+        let entry: FeedEntry
+        switch item {
+        case .pump(let pump):
+            pumpModel?.presentEdit(sessionID: pump.id)
+            return
+        case .feed(let row):
+            entry = row.entry
+        }
         if entry.kind == .bottle {
             bottleModel?.presentEdit(sessionID: entry.id)
         } else if let session = recent.first(where: { $0.id == entry.id }) {
@@ -449,33 +468,38 @@ private struct TodaySection: View {
     }
 }
 
-/// The latest few entries, with their notes. Tap one to edit it. Everything older is in History.
+/// The latest five entries (breastfeeds, bottles and pumping), with their notes. Tap one to
+/// edit it. Everything older is in History.
 private struct RecentSection: View {
-    let entries: [FeedEntry]
-    let canEdit: (FeedEntry) -> Bool
-    let onEdit: (FeedEntry) -> Void
+    let items: [HistoryItem]
+    let canEdit: (HistoryItem) -> Bool
+    let onEdit: (HistoryItem) -> Void
 
     var body: some View {
-        let rows = FeedTimeline.days(from: entries).flatMap(\.rows)
-        if !rows.isEmpty {
+        if !items.isEmpty {
             VStack(alignment: .leading, spacing: NBSpacing.m) {
                 Text("Recent")
                     .font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Card(padding: 0) {
                     VStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             if index > 0 { Divider().padding(.leading, NBSpacing.l) }
                             Button {
-                                onEdit(row.entry)
+                                onEdit(item)
                             } label: {
-                                FeedRow(row: row)
-                                    .padding(.horizontal, NBSpacing.l)
-                                    .padding(.vertical, NBSpacing.s)
-                                    .contentShape(Rectangle())
+                                Group {
+                                    switch item {
+                                    case .feed(let row): FeedRow(row: row)
+                                    case .pump(let entry): PumpRow(entry: entry)
+                                    }
+                                }
+                                .padding(.horizontal, NBSpacing.l)
+                                .padding(.vertical, NBSpacing.s)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityHint(canEdit(row.entry) ? Text("Opens the feed to edit") : Text(""))
+                            .accessibilityHint(canEdit(item) ? Text("Opens it to edit") : Text(""))
                             .accessibilityIdentifier("home.recent.row")
                         }
                     }

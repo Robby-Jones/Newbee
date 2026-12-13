@@ -591,6 +591,40 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.terminate()
     }
 
+    /// Home's Recent list with five entries, a pumping session among them, and the pumping edit
+    /// sheet that a tap on it opens.
+    @MainActor
+    func testHomeRecent() throws {
+        let app = launch()
+        // Log a pumping session now, so one is in the latest five whatever time the run starts.
+        let pump = app.buttons["logPumpButton"].firstMatch
+        XCTAssertTrue(pump.waitForExistence(timeout: 10))
+        pump.tap()
+        let save = app.buttons["pump.save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        let leftPreset = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pump.preset.left.")).firstMatch
+        if leftPreset.waitForExistence(timeout: 3) { leftPreset.tap() }
+        let rightPreset = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pump.preset.right.")).firstMatch
+        if rightPreset.exists { rightPreset.tap() }
+        save.tap()
+        XCTAssertTrue(pump.waitForExistence(timeout: 10))
+
+        let rows = app.buttons.matching(identifier: "home.recent.row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        reveal(rows.element(boundBy: rows.count - 1), in: app)
+        settle()
+        XCTAssertEqual(rows.count, 5)
+        capture("home-recent")
+
+        let pumpRow = rows.matching(NSPredicate(format: "label CONTAINS %@", "Pumping")).firstMatch
+        XCTAssertTrue(pumpRow.exists)
+        pumpRow.tap()
+        XCTAssertTrue(app.buttons["pump.save"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("home-recent-pump-edit")
+        app.terminate()
+    }
+
     /// Scrolls the list until `element` can be tapped.
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
