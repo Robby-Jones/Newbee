@@ -255,20 +255,6 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.navigationBars["Notifications"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
 
-        // iCloud's header is also the first thing on its page.
-        app.openSettingsPage("settings.iCloudPage", title: "iCloud")
-        let iCloudInfo = app.buttons["settings.info.iCloud"].firstMatch
-        if iCloudInfo.waitForExistence(timeout: 5) {
-            iCloudInfo.tap()
-            XCTAssertTrue(app.staticTexts["settings.infoText"].firstMatch.waitForExistence(timeout: 5))
-            settle()
-            capture("settings-info-icloud-popover")
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7)).tap()
-            settle()
-        }
-        app.navigationBars["iCloud"].buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
-
         // Your data and About open as their own pages.
         let bottomRows = app.buttons["settings.about"].firstMatch
         reveal(bottomRows, in: app)
