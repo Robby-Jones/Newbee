@@ -75,6 +75,18 @@ final class SettingsFlowTests: XCTestCase {
         app.openYourData()
         XCTAssertTrue(app.navigationBars["Your data"].exists)
 
+        // The (i) next to the page's first header opens its text below the header, in full. It
+        // used to open above and get cut off under the status bar.
+        app.buttons["settings.info.data"].firstMatch.tap()
+        let infoText = app.staticTexts["settings.infoText"].firstMatch
+        XCTAssertTrue(infoText.waitForExistence(timeout: 5))
+        let navBar = app.navigationBars["Your data"].frame
+        XCTAssertGreaterThanOrEqual(infoText.frame.minY, navBar.maxY, "The info popover is cut off at the top")
+        XCTAssertLessThanOrEqual(infoText.frame.maxY, app.windows.firstMatch.frame.maxY, "The info popover is cut off at the bottom")
+        // A tap on the title, outside the popover, closes it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: navBar.midY / app.frame.height)).tap()
+        XCTAssertTrue(infoText.waitForNonExistence(timeout: 5))
+
         // Export feeding report opens the range sheet.
         let export = app.buttons["settings.exportPDF"]
         for _ in 0..<6 where !(export.exists && export.isHittable) { app.swipeUp() }

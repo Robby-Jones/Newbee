@@ -249,8 +249,7 @@ final class ReviewScreenshots: ScreenshotTestCase {
         XCTAssertTrue(app.staticTexts["settings.infoText"].firstMatch.waitForExistence(timeout: 5))
         settle()
         capture("settings-info-notifications-popover")
-        // The popover covers the top of this short page (title and back button), so tap the
-        // empty space below the section to close it.
+        // Tap the empty space below the section and its popover to close it.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
         settle()
         app.navigationBars["Notifications"].buttons.element(boundBy: 0).tap()
@@ -265,6 +264,13 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.openYourData()
         settle()
         capture("settings-your-data")
+        // The first header on a page: its popover opens below, with all its text.
+        app.buttons["settings.info.data"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["settings.infoText"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("settings-info-your-data-popover")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.6)).tap()
+        settle()
         app.navigationBars.buttons.firstMatch.tap()
         let about = app.buttons["settings.about"].firstMatch
         XCTAssertTrue(about.waitForExistence(timeout: 5))

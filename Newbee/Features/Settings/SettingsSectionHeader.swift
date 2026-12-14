@@ -35,7 +35,10 @@ struct SettingsSectionHeader: View {
             .buttonStyle(.borderless)
             .accessibilityLabel(Text("About \(Text(title))"))
             .accessibilityIdentifier("settings.info.\(identifier)")
-            .popover(isPresented: $isShowingInfo, arrowEdge: .bottom) {
+            // No fixed arrow edge (nil), so iOS opens the bubble on the side with room. A fixed
+            // `.bottom` edge (bubble above the (i)) is honored since iOS 18.1, and headers at the
+            // top of a page (Your data, iCloud, Notifications) had their text cut off.
+            .popover(isPresented: $isShowingInfo, arrowEdge: nil) {
                 Text(info)
                     .font(.subheadline)
                     .textCase(nil)
