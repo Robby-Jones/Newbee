@@ -52,7 +52,7 @@ targets:
         LSApplicationCategoryType: public.app-category.healthcare-fitness
         NSSupportsLiveActivities: true
         # "Ring as alarm" for the parent on duty at night (AlarmKit, iOS 26 and later).
-        NSAlarmKitUsageDescription: Newbee can ring your feeding reminder as an alarm while you're on duty for the night.
+        NSAlarmKitUsageDescription: Newbee can ring your feeding reminder as an alarm while you're on call.
         NewbeeAppGroup: $(NEWBEE_APP_GROUP)
         NewbeeCloudKitContainer: $(NEWBEE_CLOUDKIT_CONTAINER)
         # iCloud sends a silent push when another device changes feeds, so they show up here

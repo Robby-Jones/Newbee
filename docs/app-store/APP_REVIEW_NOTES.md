@@ -1,26 +1,25 @@
-# App Review notes, reply and demo video (resubmission of 1.0)
+# App Review notes, reply and demo video (final submission of 1.0)
 
 History: Apple asked for information under Guideline 2.1 (2026-11-10), then rejected 1.0 under
 Guideline 4.3(a) Spam (2026-11-13). Build 61 was resubmitted on 2026-11-16 and sat in Waiting for
-Review for 6 days. On 2026-11-22 it is replaced with the newest TestFlight build. This file holds
-the three texts for that resubmission. The steps are in
-[SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md).
+Review. This file holds the three texts for the final submission with the newest build. The steps
+are in [SUBMISSION_CHECKLIST.md](SUBMISSION_CHECKLIST.md).
 
-All of it describes the **newest TestFlight build from main on or after 2026-11-22** (after PR #92).
+All of it describes the **newest TestFlight build from main on or after 2026-12-14** (after PR #105).
 
-What changed since build 61 that the reviewer can see: Night Shift is now called On-Call Shift and
-starts at any hour from a "Start on-call" card with an end-time picker; Settings > Reminders is
-now Settings > Notifications; iCloud, Notifications, Appearance, Your data and About open their
-own pages; color themes with matching app icons; a Live Activity color and Dynamic Island icon
-setting; Day, Week and Month calendars in History; a Pumping card in Insights; a starting-side
-setting; and many fixes.
+What the reviewer can see that build 61 didn't have: On-Call Shift (formerly Night Shift) starts at
+any hour from a "Start on-call" card with an end-time picker; Settings > Notifications (formerly
+Reminders); iCloud, Notifications, Appearance, Your data and About on their own pages; color themes
+with matching app icons; Live Activity colors and a Dynamic Island icon setting; Day, Week and
+Month calendars in History; a daily rhythm curve and press-and-hold charts in Insights; a small
+Home Screen widget; the Live Activity on CarPlay and Apple Watch (iOS 26); and many fixes.
 
 ## 1. Notes field (App Review Information → Notes)
 
-Replace everything in the field with this. It is about 3,900 of the 4,000 characters allowed.
+Replace everything in the field with this. It is about 3,960 of the 4,000 characters allowed.
 
 ```
-Thank you for reviewing Newbee. This replaces build 61, which was waiting for review, with a newer build with fixes and the features below. A demo video recorded on two physical iPhones is attached.
+Thank you for reviewing Newbee. This build replaces the one submitted earlier and adds fixes and the features below. A demo video recorded on two physical iPhones is attached.
 
 PURPOSE AND AUDIENCE
 Newbee is a feeding log for parents of newborns. It times breastfeeds per side, logs bottles and pumping, and shows the time since the last feed. It is for adults, not children.
@@ -39,6 +38,7 @@ MAIN FEATURES (ONE DEVICE)
 - Live Activity: during a feed, lock the phone to see the timer and its buttons on the Lock Screen and in the Dynamic Island.
 - Bottle and Pumping: the other two buttons on Home.
 - History (list, plus Day, Week and Month calendars) and Insights (charts).
+- A small Home Screen widget: long-press the Home Screen > Edit > Add Widget > Newbee.
 - Settings > Appearance: color themes, each with a matching app icon (iOS shows its standard icon change alert), and Live Activity colors.
 - Settings > Your data: PDF report, CSV export, Import from Huckleberry, Delete all data. The import reads a CSV file exported from that app, on the device, for parents who are switching. Newbee is not affiliated with Huckleberry.
 
