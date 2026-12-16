@@ -651,7 +651,7 @@ private struct RemindersSection: View {
                 Button {
                     Task { await reminders?.requestPermission() }
                 } label: {
-                    Label("Allow notifications for reminders", systemImage: "bell.badge")
+                    Label("Set up notifications for reminders", systemImage: "bell.badge")
                 }
                 .accessibilityIdentifier("settings.allowNotifications")
             }

@@ -38,14 +38,15 @@ the Home Screen stays "Newbee" either way (`CFBundleDisplayName`).
 > ON YOUR LOCK SCREEN AND DYNAMIC ISLAND
 > • Switch sides, pause and end a feed without opening the app
 > • A "since last feed" clock between feeds
+> • A small Home Screen widget with the time since the last feed, or the running timer
 > • Time stays exact if the app closes, your iPhone restarts, or you change time zones
 > • Fell asleep with the timer running? Newbee asks and helps you fix the entry
 >
-> NIGHT SHIFT, FOR TWO TIRED PARENTS
+> ON-CALL SHIFT, FOR TWO TIRED PARENTS
 > • Share the feeding log with your partner through iCloud. You both see and log the same feeds
-> • One tap in the evening: "Start on-call"
+> • Tap "Start on-call" and pick when your shift ends
 > • Feeding reminders ring only on the on-call parent's iPhone, so the other parent can sleep
-> • In the morning, the parent who slept sees "While you slept": how many feeds, and when
+> • When the shift ends, the parent who slept sees "While you slept": how many feeds, and when
 >
 > EVERY KIND OF FEED
 > • Breastfeeding by side, with a suggestion for which side to start on next
@@ -58,10 +59,12 @@ the Home Screen stays "Newbee" either way (`CFBundleDisplayName`).
 > • Home shows the last feed, last side, and today at a glance
 > • History with filters and a calendar view
 > • Insights: how often, how long, and how much over 7, 14, or 30 days, plus the last 24 hours
+> • A daily rhythm curve that shows when feeds usually happen. Press and hold any chart for the exact numbers
 >
 > MADE FOR 3 A.M.
 > • Big, one-handed controls
 > • Dark mode and Dynamic Type
+> • Six color themes, each with a matching bee app icon
 > • Gentle reminders since the last feed, with quiet hours
 >
 > A REPORT FOR YOUR PEDIATRICIAN
@@ -69,7 +72,7 @@ the Home Screen stays "Newbee" either way (`CFBundleDisplayName`).
 >
 > BRING YOUR HISTORY, KEEP IT IN SYNC
 > • Switching trackers? Import your feeds from a CSV export
-> • Optional iCloud sync between your own iPhones and iPads. It's off until you turn it on
+> • Optional iCloud sync between your own iPhones. It's off until you turn it on
 >
 > PRIVATE BY DESIGN
 > • No account, no ads, no tracking
@@ -77,8 +80,9 @@ the Home Screen stays "Newbee" either way (`CFBundleDisplayName`).
 >
 > Newbee is a log, not medical advice. Always talk to your pediatrician about feeding concerns.
 
-Everything in this description is in TestFlight build 60 and later (version 1.0.0). Don't submit
-an older build with this text.
+Everything in this description is in TestFlight builds from main on or after 2026-12-14 (PR #105,
+version 1.0.0). Don't submit an older build with this text: the Home Screen widget and rhythm
+curve are newer than build 61.
 
 ### Keywords (100)
 
@@ -114,19 +118,25 @@ and subtitle (nursing, timer, log, feeds, lock, screen) are indexed anyway. No c
 
 ## Screenshots
 
-Seven captioned screenshots, 1206 x 2622, in this order. The first three show the Lock Screen and
-Dynamic Island and come from a real iPhone. The rest come from the **Screenshots** workflow.
+Nine captioned screenshots, 1206 x 2622, in this order. The first three show the Lock Screen and
+Dynamic Island and come from a real iPhone (the Simulator can't show the Lock Screen). The rest come
+from the **Screenshots** workflow, light and dark runs, and are framed with
+`app-store/frame-screenshots.py` in the project files.
 
-1. Lock Screen with the timer running: "Your feeding timer, on the Lock Screen"
-2. Dynamic Island expanded: "Switch sides without opening the app"
-3. Lock Screen between feeds: "Always know when your baby last ate"
-4. Home with the On-Call Shift card: "On-Call Shift: one parent on call, one asleep"
-5. Home: "Breast, bottle and pumping in two taps"
-6. Insights: "See the pattern"
-7. History: "Every feed, ready for your pediatrician"
+| # | Screen | Caption | Source |
+|---|---|---|---|
+| 1 | Lock Screen, timer running | Your feeding timer, on the Lock Screen | iPhone |
+| 2 | Dynamic Island expanded | Switch sides without opening the app | iPhone |
+| 3 | Lock Screen between feeds (current dark card) | Always know when your baby last ate | iPhone, new capture needed |
+| 4 | Home with the On-Call Shift card | On-Call Shift: one parent on call, one asleep | workflow light `07-on-call` |
+| 5 | Home | Breast, bottle and pumping in two taps | workflow light `01-home` |
+| 6 | Insights | See the pattern in every feed | workflow light `05-insights` |
+| 7 | PDF report | Every feed, ready for your pediatrician | real report, `make-pdf-report-screen.py` |
+| 8 | On-Call Shift, dark | On-Call Shift: one parent on call, one asleep | workflow dark `07-on-call` |
+| 9 | Timer, dark | Switch sides with one tap, even at 3 AM | workflow dark `02-timer` |
 
-`scripts/caption-screenshots.py` adds the caption and background to any screenshot. The finished
-set is in the project files as `newbee-screenshots-captioned.zip`.
+Apple shows up to 10. The first three appear in search results, so they carry the main job.
+Every screenshot must match the build you submit: re-capture after any change to those screens.
 
 Upload them to the **iPhone with Dynamic Island (medium display)** tab. Apple scales them for
 other iPhones. Skip the iPhone Duo, iPad and Apple Watch tabs: Newbee is iPhone-only.
