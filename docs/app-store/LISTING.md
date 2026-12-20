@@ -39,6 +39,7 @@ the Home Screen stays "Newbee" either way (`CFBundleDisplayName`).
 > • Switch sides, pause and end a feed without opening the app
 > • A "since last feed" clock between feeds
 > • A small Home Screen widget with the time since the last feed, or the running timer
+> • On CarPlay (iOS 26 and later), the feed timer and the time since the last feed show on the Dashboard while you drive
 > • Time stays exact if the app closes, your iPhone restarts, or you change time zones
 > • Fell asleep with the timer running? Newbee asks and helps you fix the entry
 >
@@ -81,8 +82,8 @@ the Home Screen stays "Newbee" either way (`CFBundleDisplayName`).
 > Newbee is a log, not medical advice. Always talk to your pediatrician about feeding concerns.
 
 Everything in this description is in TestFlight builds from main on or after 2026-12-14 (PR #105,
-version 1.0.0). Don't submit an older build with this text: the Home Screen widget and rhythm
-curve are newer than build 61.
+version 1.0.0). Don't submit an older build with this text: the Home Screen widget, CarPlay
+Live Activity and rhythm curve are newer than build 61.
 
 ### Keywords (100)
 
@@ -118,7 +119,7 @@ and subtitle (nursing, timer, log, feeds, lock, screen) are indexed anyway. No c
 
 ## Screenshots
 
-Nine captioned screenshots, 1206 x 2622, in this order. The first three show the Lock Screen and
+Ten captioned screenshots, 1206 x 2622, in this order. The first three show the Lock Screen and
 Dynamic Island and come from a real iPhone (the Simulator can't show the Lock Screen). The rest come
 from the **Screenshots** workflow, light and dark runs, and are framed with
 `app-store/frame-screenshots.py` in the project files.
@@ -134,6 +135,7 @@ from the **Screenshots** workflow, light and dark runs, and are framed with
 | 7 | PDF report | Every feed, ready for your pediatrician | real report, `make-pdf-report-screen.py` |
 | 8 | On-Call Shift, dark | On-Call Shift: one parent on call, one asleep | workflow dark `07-on-call` |
 | 9 | Timer, dark | Switch sides with one tap, even at 3 AM | workflow dark `02-timer` |
+| 10 | Home Screen widget and CarPlay | On your Home Screen and in your car | widget and CarPlay renders, `make-widget-carplay-screen.py` |
 
 Apple shows up to 10. The first three appear in search results, so they carry the main job.
 Every screenshot must match the build you submit: re-capture after any change to those screens.

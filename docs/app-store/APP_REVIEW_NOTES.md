@@ -16,10 +16,10 @@ Home Screen widget; the Live Activity on CarPlay and Apple Watch (iOS 26); and m
 
 ## 1. Notes field (App Review Information → Notes)
 
-Replace everything in the field with this. It is about 3,960 of the 4,000 characters allowed.
+Replace everything in the field with this. It is about 3,954 of the 4,000 characters allowed.
 
 ```
-Thank you for reviewing Newbee. This build replaces the one submitted earlier and adds fixes and the features below. A demo video recorded on two physical iPhones is attached.
+Thank you for reviewing Newbee. A demo video recorded on two physical iPhones is attached.
 
 PURPOSE AND AUDIENCE
 Newbee is a feeding log for parents of newborns. It times breastfeeds per side, logs bottles and pumping, and shows the time since the last feed. It is for adults, not children.
@@ -38,7 +38,8 @@ MAIN FEATURES (ONE DEVICE)
 - Live Activity: during a feed, lock the phone to see the timer and its buttons on the Lock Screen and in the Dynamic Island.
 - Bottle and Pumping: the other two buttons on Home.
 - History (list, plus Day, Week and Month calendars) and Insights (charts).
-- A small Home Screen widget: long-press the Home Screen > Edit > Add Widget > Newbee.
+- Home Screen widget: touch and hold the Home Screen > Edit > Add Widget > Newbee.
+- CarPlay (iOS 26): during a feed, the Live Activity shows on the CarPlay Dashboard.
 - Settings > Appearance: color themes, each with a matching app icon (iOS shows its standard icon change alert), and Live Activity colors.
 - Settings > Your data: PDF report, CSV export, Import from Huckleberry, Delete all data. The import reads a CSV file exported from that app, on the device, for parents who are switching. Newbee is not affiliated with Huckleberry.
 

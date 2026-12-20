@@ -32,7 +32,8 @@ answers are in [PRIVACY_LABELS.md](PRIVACY_LABELS.md).
          other, and Take over works.
    - [ ] A feeding reminder rings only on the on-call phone.
    - [ ] Live Activity on the Lock Screen and Dynamic Island works; the Home Screen widget shows
-         the time since the last feed.
+         the time since the last feed; in a car with CarPlay (iOS 26), a running feed shows on the
+         CarPlay Dashboard.
    - [ ] Settings → Notifications: the button reads "Set up notifications for reminders" and
          opens the iOS prompt.
 5. - [ ] **The support inbox works.** Send a test email to newbee.app.help@gmail.com and confirm it
@@ -84,7 +85,7 @@ On the **1.0** version page:
 
 - [ ] **Screenshots**, "iPhone with Dynamic Island (medium display)" tab: delete every old
       screenshot, then drag in the files from `newbee-screenshots-framed.zip` in number order
-      (01, 02, 03 if you have it, 04 to 09). Skip the iPhone Duo, iPad and Apple Watch tabs.
+      (01, 02, 03 if you have it, 04 to 10). Skip the iPhone Duo, iPad and Apple Watch tabs.
 - [ ] **App Preview video:** none (optional; the demo video goes to App Review, not here).
 - [ ] **Promotional Text**, **Description**, **Keywords:** paste from LISTING.md. Copy only the
       text inside the quote block, without the `>` marks.
@@ -136,7 +137,7 @@ On **Pricing and Availability**: Free, all countries and regions. Nothing to cha
 2. **4.3(a) is a judgment call.** A better page and a real differentiator improve the odds, but
    nobody can promise acceptance.
 3. **CloudKit schema not in Production.** Step A3 covers it.
-4. **Page and build out of step.** The description promises the Home Screen widget and the rhythm
+4. **Page and build out of step.** The description promises the Home Screen widget, CarPlay and the rhythm
    curve. Submitting a build older than the one from step A2 is a rejection under 2.3.
 5. **Screenshots that don't match the app.** Use only the new framed set. The older
    `newbee-screenshots-captioned.zip` shows the old Night Shift card.
