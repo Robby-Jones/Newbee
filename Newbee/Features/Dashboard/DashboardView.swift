@@ -3,21 +3,22 @@ import NewbeeShared
 import SwiftData
 import SwiftUI
 
-/// Home (docs/UX_SPEC.md §3.2), laid out like the home screens of popular baby trackers: who
-/// the baby is, how long since the last feed, three big round buttons (Breastfeed, Bottle,
-/// Pumping), today's totals and the latest entries. Answers the 3 a.m. questions in
-/// one glance; everything older lives in History and Insights.
+/// Home (docs/UX_SPEC.md §3.2): who the baby is, how long since the last feed and how far that is
+/// into the usual gap, three big round buttons (Breastfeed, Bottle, Pumping), and the last 24
+/// hours as a timeline. Answers the 3 a.m. questions in one glance; everything older lives in
+/// History and Insights.
 struct DashboardView: View {
     @Environment(FeedingSessionUIModel.self) private var sessionModel: FeedingSessionUIModel?
     @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
     @Environment(PumpLogUIModel.self) private var pumpModel: PumpLogUIModel?
     @Environment(NightShiftModel.self) private var nightShift: NightShiftModel?
-    /// Enough recent feeds for "today" and the rolling 24 hours, even on a very busy day.
-    @Query(FeedingSession.completedFeeds(limit: 80)) private var recent: [FeedingSession]
-    /// The latest pumping sessions for Recent, with a few spare in case some start in the future.
-    @Query(FeedingSession.completedPumps(limit: HistoryTimeline.recentLimit + 5)) private var recentPumps: [FeedingSession]
+    /// Enough feeds for the week behind the usual gap (`FeedingRhythm`), about 17 a day.
+    @Query(FeedingSession.completedFeeds(limit: 120)) private var recent: [FeedingSession]
+    /// Enough pumping sessions for the last 24 hours.
+    @Query(FeedingSession.completedPumps(limit: 24)) private var recentPumps: [FeedingSession]
     @Query(sort: \Baby.createdAt) private var babies: [Baby]
-    /// The breastfeed open in the edit sheet, from a tap in Recent.
+    @Environment(AppPreferences.self) private var preferences: AppPreferences?
+    /// The breastfeed open in the edit sheet, from a tap in the timeline.
     @State private var editing: SessionSnapshot?
 
     var body: some View {
@@ -28,27 +29,27 @@ struct DashboardView: View {
             // as "in the future" and be left out, so use the real time.
             let now = max(context.date, .now)
             let summary = DashboardSummary(entries: entries, now: now)
+            let rhythm = FeedingRhythm(entries: entries, now: now, countingFrom: preferences?.reminders.basis ?? .start)
             ScrollView {
                 VStack(spacing: NBSpacing.xl) {
                     ProfileHeader(baby: babies.first, now: now)
                     if let sessionModel, sessionModel.activeSession != nil {
-                        ActiveFeedCard(model: sessionModel)
+                        ActiveFeedCard(model: sessionModel, showsBar: rhythm != nil)
                     } else {
-                        LastFeedCard(summary: summary, now: now)
+                        LastFeedCard(summary: summary, rhythm: rhythm, now: now)
                     }
                     QuickActions(now: now)
-                    TodaySection(summary: summary)
-                    // Below the buttons, so they never move under a thumb at 3 a.m., and below
-                    // Today so the day's numbers stay in the same place.
+                    // Below the buttons, so they never move under a thumb at 3 a.m.
                     if let nightShift {
                         NightShiftCardView(model: nightShift, now: now, entries: entries, volumeUnit: bottleModel?.unit ?? .milliliters)
                     }
-                    RecentSection(
-                        items: HistoryTimeline.recent(
+                    TimelineSection(
+                        items: HistoryTimeline.last24Hours(
                             feeds: entries,
                             pumps: recentPumps.compactMap(\.pumpEntry),
                             now: now
                         ),
+                        totals: summary.last24Hours,
                         canEdit: canEdit,
                         onEdit: edit
                     )
@@ -114,34 +115,29 @@ private struct ProfileHeader: View {
 
     var body: some View {
         let name = baby?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let image = photo?.image
-        VStack(spacing: NBSpacing.s) {
-            // The photo from Settings is shown larger than the placeholder heart.
-            BabyAvatar(image: image, size: image == nil ? 64 : 112)
-                .overlay {
-                    if image != nil {
-                        Circle().strokeBorder(NBColor.accent.opacity(0.35), lineWidth: 3)
-                    }
+        HStack(spacing: NBSpacing.m) {
+            BabyAvatar(image: photo?.image, size: 48)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name.isEmpty ? DashboardView.greeting(at: now) : name)
+                    .font(.title2.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                if let birthDate = baby?.birthDate {
+                    Text(BabyAge.text(from: birthDate, now: now))
+                        .font(.subheadline)
+                        .foregroundStyle(NBColor.secondaryText)
                 }
-            Text(name.isEmpty ? DashboardView.greeting(at: now) : name)
-                .font(.title2.weight(.bold))
-                .accessibilityAddTraits(.isHeader)
-            if let birthDate = baby?.birthDate {
-                Text(BabyAge.text(from: birthDate, now: now))
-                    .font(.subheadline)
-                    .foregroundStyle(NBColor.secondaryText)
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, NBSpacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// "Time since last feed · 2 h 14 min (1 d 2 h 5 min past a day) · Breast · L 12 min · R 9 min · 9:41 PM", centered and large.
-/// The side to start on next is marked on the round buttons below, not repeated here.
+/// "Since last feed · 1 h 44 min" and a bar toward the usual gap ("Usually around 10:30 PM").
+/// Until there's enough history for a usual gap, a line about the last feed instead.
 private struct LastFeedCard: View {
     let summary: DashboardSummary
+    let rhythm: FeedingRhythm?
     let now: Date
     /// Settings' "Count from"; a change redraws the card straight away.
     @Environment(AppPreferences.self) private var preferences: AppPreferences?
@@ -149,60 +145,80 @@ private struct LastFeedCard: View {
 
     var body: some View {
         Card {
-            VStack(spacing: NBSpacing.s) {
-                if let last = summary.lastFeed,
-                   let since = summary.timeSinceLastFeed(at: now, countingFrom: preferences?.reminders.basis ?? .start) {
-                    Text("Time since last feed")
-                        .font(.caption.weight(.semibold))
-                        .textCase(.uppercase)
+            if let last = summary.lastFeed,
+               let since = summary.timeSinceLastFeed(at: now, countingFrom: preferences?.reminders.basis ?? .start) {
+                VStack(alignment: .leading, spacing: NBSpacing.s) {
+                    Text("Since last feed")
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(NBColor.secondaryText)
-                    Text(since < 60 ? String(localized: "Just now") : DurationText.sinceLastFeed(since))
-                        .font(.system(size: 44, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .contentTransition(.numericText())
-                        .accessibilityLabel(FeedText.ago(since))
-                    Text(detail(last))
-                        .font(.subheadline)
-                        .foregroundStyle(NBColor.secondaryText)
-                        .multilineTextAlignment(.center)
-                } else {
+                    HeroDuration(text: since < 60 ? String(localized: "Just now") : DurationText.sinceLastFeed(since))
+                    if let rhythm {
+                        RhythmBar(progress: rhythm.progress(at: now))
+                        HeroCaptions(leading: Self.time(rhythm.anchor), trailing: usually(rhythm))
+                    } else {
+                        Text(detail(last))
+                            .font(.subheadline)
+                            .foregroundStyle(NBColor.secondaryText)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Time since last feed")
+                .accessibilityValue(spoken(last: last, since: since))
+                .accessibilityIdentifier("home.lastFeed")
+            } else {
+                VStack(alignment: .leading, spacing: NBSpacing.s) {
                     Text("No feeds yet")
                         .font(.title2.weight(.bold))
                     Text("Tap Breastfeed or Bottle below to log the first one.")
                         .font(.subheadline)
                         .foregroundStyle(NBColor.secondaryText)
-                        .multilineTextAlignment(.center)
                 }
+                .accessibilityElement(children: .combine)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, NBSpacing.s)
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private static func time(_ date: Date) -> String {
+        date.formatted(.dateTime.hour().minute())
+    }
+
+    private func usually(_ rhythm: FeedingRhythm) -> String {
+        String(localized: "Usually around \(Self.time(rhythm.roundedExpected()))")
     }
 
     private func detail(_ entry: FeedEntry) -> String {
-        let time = entry.start.formatted(.dateTime.hour().minute())
+        let time = Self.time(entry.start)
         if let sides = FeedText.sides(entry) {
             return String(localized: "Breast · \(sides) · \(time)")
         }
         return "\(FeedText.title(entry, unit: bottleModel?.unit ?? .milliliters)) · \(time)"
     }
+
+    private func spoken(last: FeedEntry, since: TimeInterval) -> String {
+        var parts = [since < 60 ? String(localized: "Just now") : DurationText.spoken(since), detail(last)]
+        if let rhythm { parts.append(usually(rhythm)) }
+        return parts.joined(separator: ". ")
+    }
 }
 
-/// The running feed in place of the Time since last feed card. Tapping it opens the timer.
+/// The running feed in place of the last feed card, with the same rows so the buttons below
+/// don't move when a feed starts or ends. Tapping it opens the timer.
 private struct ActiveFeedCard: View {
     let model: FeedingSessionUIModel
+    /// Whether the last feed card shows its bar.
+    let showsBar: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var numberHeight: CGFloat = HeroDuration.lineHeight
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let display = model.display(at: context.date)
+            let left = "L \(DurationText.clock(display.left))"
+            let right = "R \(DurationText.clock(display.right))"
             Button {
                 model.openTimer()
             } label: {
                 Card {
-                    VStack(spacing: NBSpacing.s) {
+                    VStack(alignment: .leading, spacing: NBSpacing.s) {
                         HStack(spacing: NBSpacing.xs) {
                             if let side = display.activeSide {
                                 LiveDot(color: NBColor.side(side))
@@ -211,22 +227,113 @@ private struct ActiveFeedCard: View {
                             }
                             Text(display.isPaused ? "Feed paused" : "Feeding now")
                         }
-                        .font(.caption.weight(.semibold))
-                        .textCase(.uppercase)
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(NBColor.secondaryText)
-                        TimerText(display.total, size: 44, relativeTo: .largeTitle)
-                        Text("L \(DurationText.clock(display.left)) · R \(DurationText.clock(display.right))")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(NBColor.secondaryText)
+                        TimerText(display.total, size: HeroDuration.digits, relativeTo: .largeTitle)
+                            .frame(minHeight: numberHeight)
+                        if showsBar {
+                            SegmentBar(left: display.left, right: display.right, height: RhythmBar.thickness)
+                                .frame(height: RhythmBar.height)
+                                .accessibilityHidden(true)
+                            HeroCaptions(leading: left, trailing: right)
+                        } else {
+                            Text("\(left) · \(right)")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(NBColor.secondaryText)
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, NBSpacing.s)
                 }
             }
             .buttonStyle(PressableButtonStyle())
             .foregroundStyle(Color.primary)
             .accessibilityHint("Opens the feeding timer")
         }
+    }
+}
+
+/// "1 h 44 min" with large digits and small units, whatever the language's units are.
+private struct HeroDuration: View {
+    static let digits: CGFloat = 60
+    /// Room for the digits, kept for "Just now" too so the card doesn't grow after a minute.
+    static let lineHeight: CGFloat = 72
+
+    let text: String
+    @ScaledMetric(relativeTo: .largeTitle) private var digitSize: CGFloat = HeroDuration.digits
+    @ScaledMetric(relativeTo: .largeTitle) private var unitSize: CGFloat = 28
+    @ScaledMetric(relativeTo: .largeTitle) private var height: CGFloat = HeroDuration.lineHeight
+
+    var body: some View {
+        Text(styled)
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .contentTransition(.numericText())
+            .frame(minHeight: height)
+    }
+
+    private var styled: AttributedString {
+        let hasDigits = text.contains(where: \.isNumber)
+        return text.reduce(into: AttributedString()) { result, character in
+            var piece = AttributedString(String(character))
+            let size = character.isNumber ? digitSize : (hasDigits ? unitSize : digitSize * 0.7)
+            piece.font = Font.system(size: size, weight: .bold, design: .rounded).monospacedDigit()
+            result += piece
+        }
+    }
+}
+
+/// Time since the last feed against the usual gap. The mark is the usual gap, with room after it
+/// for a longer one. The fill keeps its color past the mark: late isn't wrong.
+private struct RhythmBar: View {
+    static let thickness: CGFloat = 16
+    static let height: CGFloat = 26
+    /// Where the usual gap sits along the bar.
+    private static let markPosition: CGFloat = 0.76
+
+    /// 1 at the usual gap (`FeedingRhythm.progress`).
+    let progress: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.1))
+                    .frame(height: Self.thickness)
+                Capsule()
+                    .fill(NBColor.accent)
+                    .frame(width: min(width, max(Self.thickness, width * Self.markPosition * progress)), height: Self.thickness)
+                Capsule()
+                    .fill(Color.primary)
+                    .frame(width: 3, height: Self.height)
+                    .padding(.horizontal, 2)
+                    .background(NBColor.card)
+                    .offset(x: width * Self.markPosition - 3.5)
+            }
+            .frame(height: Self.height)
+        }
+        .frame(height: Self.height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The two captions under the bar, one above the other when they don't fit side by side.
+private struct HeroCaptions: View {
+    let leading: String
+    let trailing: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(leading).foregroundStyle(NBColor.secondaryText)
+                Spacer(minLength: NBSpacing.m)
+                Text(trailing)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(leading).foregroundStyle(NBColor.secondaryText)
+                Text(trailing)
+            }
+        }
+        .font(.subheadline.monospacedDigit())
     }
 }
 
@@ -281,7 +388,6 @@ private struct QuickActions: View {
             tint: NBColor.side(side),
             ink: NBColor.sideInk(side),
             filled: running,
-            badge: nil,
             caption: caption
         ) {
             model.openTimer()
@@ -303,13 +409,13 @@ private struct QuickActions: View {
             tint: NBColor.bottleBreastMilk,
             ink: NBColor.bottleBreastMilkInk,
             filled: false,
-            badge: nil,
             caption: caption
         ) {
             model.presentNew()
         }
         // Today's bottles stay in the label for VoiceOver (and the UI tests).
         .accessibilityLabel(String(localized: "Log bottle, \(model.todayLine)"))
+        .accessibilityValue(caption)
         .accessibilityIdentifier("logBottleButton")
     }
 
@@ -322,84 +428,63 @@ private struct QuickActions: View {
             tint: NBColor.pump,
             ink: NBColor.pumpInk,
             filled: false,
-            badge: nil,
             caption: caption
         ) {
             model.presentNew()
         }
         .accessibilityLabel(String(localized: "Log pumping, \(model.todayLine)"))
+        .accessibilityValue(caption)
         .accessibilityIdentifier("logPumpButton")
     }
 }
 
-/// An SF Symbol (the running timer, stats) or one of Newbee's own feed icons.
+/// An SF Symbol (the running timer) or one of Newbee's own feed icons.
 private enum DashboardIcon {
     case system(String)
     case feed(FeedGlyph)
 }
 
-/// A big round action with a caption underneath ("2 h ago").
+/// A big round action with its name and a caption underneath ("Bottle", "2 h ago").
 private struct QuickActionCircle: View {
     let title: String
     let icon: DashboardIcon
-    /// Fill and outline color.
+    /// Fill color: a light wash, or solid while `filled`.
     let tint: Color
-    /// Icon color on the card (a darker `tint` in light mode, for contrast).
+    /// Icon color on the wash (a darker `tint` in light mode, for contrast).
     let ink: Color
     let filled: Bool
-    let badge: String?
     let caption: String
     let action: () -> Void
 
-    @ScaledMetric(relativeTo: .title) private var diameter: CGFloat = 92
+    @ScaledMetric(relativeTo: .title) private var diameter: CGFloat = 84
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: NBSpacing.s) {
-                VStack(spacing: NBSpacing.xs) {
-                    Group {
-                        switch icon {
-                        case .system(let name):
-                            Image(systemName: name).font(.title2.weight(.semibold))
-                        case .feed(let glyph):
-                            FeedIcon(glyph, size: 30, relativeTo: .title2)
-                        }
+                Group {
+                    switch icon {
+                    case .system(let name):
+                        Image(systemName: name).font(.title.weight(.semibold))
+                    case .feed(let glyph):
+                        FeedIcon(glyph, size: 38, relativeTo: .title)
                     }
-                    .foregroundStyle(filled ? NBColor.onSide : ink)
+                }
+                .foregroundStyle(filled ? NBColor.onSide : ink)
+                .frame(width: diameter, height: diameter)
+                .background(tint.opacity(filled ? 1 : 0.3), in: .circle)
+                VStack(spacing: 2) {
                     Text(title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(filled ? NBColor.onSide : Color.primary)
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    // Two lines so "1 d 2 h 5 min ago" fits on a small phone instead of truncating.
+                    Text(caption)
+                        .font(.footnote)
+                        .foregroundStyle(NBColor.secondaryText)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
                 }
-                .frame(width: diameter, height: diameter)
-                .background {
-                    if filled {
-                        Circle().fill(tint)
-                    } else {
-                        Circle().fill(NBColor.card)
-                            .overlay { Circle().strokeBorder(tint, lineWidth: 2) }
-                    }
-                }
-                .overlay(alignment: .top) {
-                    if let badge {
-                        Text(badge)
-                            .font(.caption2.weight(.bold))
-                            .textCase(.uppercase)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Color.primary))
-                            .foregroundStyle(NBColor.canvas)
-                            .offset(y: -9)
-                    }
-                }
-                // Two lines so "1 d 2 h 5 min ago" fits on a small phone instead of truncating.
-                Text(caption)
-                    .font(.footnote)
-                    .foregroundStyle(NBColor.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -408,103 +493,213 @@ private struct QuickActionCircle: View {
     }
 }
 
-/// Today's totals in one compact card, and the rolling 24-hour line.
-private struct TodaySection: View {
-    let summary: DashboardSummary
-    @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: NBSpacing.m) {
-            Text("Today")
-                .font(.title3.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            Card(padding: NBSpacing.m) {
-                HStack(alignment: .top, spacing: NBSpacing.s) {
-                    stat(String(localized: "Feeds"), .system("drop.fill"), NBColor.accent, "\(summary.today.feedCount)")
-                    stat(String(localized: "Breast"), .feed(.breastfeed), NBColor.leftInk, DurationText.short(summary.today.breastDuration))
-                    stat(String(localized: "Bottles"), .feed(.bottle), NBColor.bottleBreastMilkInk, FeedText.volume(ml: summary.today.bottleML, unit: bottleModel?.unit ?? .milliliters))
-                    stat(String(localized: "Avg gap"), .system("clock.fill"), NBColor.rightInk, summary.today.averageInterval.map(DurationText.short) ?? "–")
-                }
-            }
-            Text(last24Line)
-                .font(.footnote)
-                .foregroundStyle(NBColor.secondaryText)
-        }
-    }
-
-    /// Tinted symbol, value, label. The tint is on the symbol only, so the text keeps full contrast.
-    private func stat(_ label: String, _ icon: DashboardIcon, _ tint: Color, _ value: String) -> some View {
-        VStack(spacing: NBSpacing.xs) {
-            Group {
-                switch icon {
-                case .system(let name): Image(systemName: name).font(.subheadline)
-                case .feed(let glyph): FeedIcon(glyph, size: 18, relativeTo: .subheadline)
-                }
-            }
-            .foregroundStyle(tint)
-            .accessibilityHidden(true)
-            Text(value)
-                .font(.system(.headline, design: .rounded, weight: .bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .contentTransition(.numericText())
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(NBColor.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var last24Line: String {
-        let totals = summary.last24Hours
-        guard let interval = totals.averageInterval else {
-            return String(localized: "Last 24 h: \(totals.feedCount) feeds")
-        }
-        return String(localized: "Last 24 h: \(totals.feedCount) feeds · average gap \(DurationText.short(interval))")
-    }
-}
-
-/// The latest five entries (breastfeeds, bottles and pumping), with their notes. Tap one to
-/// edit it. Everything older is in History.
-private struct RecentSection: View {
+/// The last 24 hours, newest first: every feed and pumping session on one line, with the space
+/// between them following the time between them. Tap one to edit it. Older ones are in History.
+private struct TimelineSection: View {
     let items: [HistoryItem]
+    let totals: FeedTotals
     let canEdit: (HistoryItem) -> Bool
     let onEdit: (HistoryItem) -> Void
+    @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
 
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: NBSpacing.m) {
-                Text("Recent")
-                    .font(.title3.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Card(padding: 0) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            if index > 0 { Divider().padding(.leading, NBSpacing.l) }
-                            Button {
-                                onEdit(item)
-                            } label: {
-                                Group {
-                                    switch item {
-                                    case .feed(let row): FeedRow(row: row)
-                                    case .pump(let entry): PumpRow(entry: entry)
-                                    }
-                                }
-                                .padding(.horizontal, NBSpacing.l)
-                                .padding(.vertical, NBSpacing.s)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityHint(canEdit(item) ? Text("Opens it to edit") : Text(""))
-                            .accessibilityIdentifier("home.recent.row")
-                        }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Last 24 hours")
+                        .font(.title3.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(totalsLine)
+                        .font(.subheadline)
+                        .foregroundStyle(NBColor.secondaryText)
+                }
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        TimelineItem(
+                            item: item,
+                            next: items.indices.contains(index + 1) ? items[index + 1] : nil,
+                            canEdit: canEdit(item),
+                            onEdit: { onEdit(item) }
+                        )
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// "8 feeds · 2 h 13 min breast · 3.5 oz bottle", leaving out what there wasn't any of.
+    private var totalsLine: String {
+        var parts = [totals.feedCount == 1 ? String(localized: "1 feed") : String(localized: "\(totals.feedCount) feeds")]
+        if totals.breastCount > 0 {
+            parts.append(String(localized: "\(DurationText.short(totals.breastDuration)) breast"))
+        }
+        if totals.bottleCount > 0 {
+            parts.append(String(localized: "\(FeedText.volume(ml: totals.bottleML, unit: bottleModel?.unit ?? .milliliters)) bottle"))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// One entry on the timeline and the stretch of line down to the entry before it.
+private struct TimelineItem: View {
+    let item: HistoryItem
+    /// The entry below (earlier), if any.
+    let next: HistoryItem?
+    let canEdit: Bool
+    let onEdit: () -> Void
+
+    @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
+    @Environment(PumpLogUIModel.self) private var pumpModel: PumpLogUIModel?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var scaledTimeWidth: CGFloat = 66
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 36
+
+    private static let rowPadding: CGFloat = 4
+    /// Half a point per minute, up to 6 hours, so 3 hours between feeds looks three times 1 hour.
+    private static let pointsPerMinute: CGFloat = 0.5
+    private static let longestGap: TimeInterval = 6 * 3_600
+
+    /// At accessibility sizes the time goes above the title instead of in its own column.
+    private var stacksTime: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var timeColumn: CGFloat { stacksTime ? 0 : scaledTimeWidth + NBSpacing.m }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: onEdit) { row }
+                .buttonStyle(PressableButtonStyle())
+                .disabled(!canEdit)
+                .accessibilityHint(canEdit ? Text("Opens it to edit") : Text(""))
+                .accessibilityIdentifier("home.timeline.row")
+            if let next {
+                Group {
+                    if let gap = gapText(next) {
+                        Text(gap)
+                            .font(.footnote)
+                            .foregroundStyle(NBColor.secondaryText)
+                            .padding(.leading, timeColumn + iconSize + NBSpacing.m)
+                    } else {
+                        Color.clear.frame(height: 1)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: connectorHeight(to: next), alignment: .leading)
+            }
+        }
+        .background(alignment: .topLeading) {
+            if next != nil {
+                Capsule()
+                    .fill(Color.primary.opacity(0.16))
+                    .frame(width: 2)
+                    .padding(.top, Self.rowPadding + iconSize + 4)
+                    .offset(x: timeColumn + iconSize / 2 - 1)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var row: some View {
+        HStack(alignment: .top, spacing: NBSpacing.m) {
+            if !stacksTime {
+                time
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(width: scaledTimeWidth, alignment: .trailing)
+                    .frame(minHeight: iconSize)
+            }
+            FeedIcon(glyph, size: 22)
+                .foregroundStyle(ink)
+                .frame(width: iconSize, height: iconSize)
+                .background(tint.opacity(0.3), in: .circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: NBSpacing.xs) {
+                if stacksTime { time }
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: NBSpacing.s) { titleAndDetail }
+                    VStack(alignment: .leading, spacing: 2) { titleAndDetail }
+                }
+                if !notes.isEmpty {
+                    Text(notes)
+                        .font(.footnote)
+                        .foregroundStyle(NBColor.secondaryText)
+                        .lineLimit(3)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: iconSize, alignment: .leading)
+        }
+        .multilineTextAlignment(.leading)
+        .foregroundStyle(Color.primary)
+        .padding(.vertical, Self.rowPadding)
+        .contentShape(Rectangle())
+    }
+
+    private var time: some View {
+        Text(item.start, format: .dateTime.hour().minute())
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(NBColor.secondaryText)
+    }
+
+    @ViewBuilder
+    private var titleAndDetail: some View {
+        switch item {
+        case .feed(let row):
+            Text(FeedText.title(row.entry, unit: bottleModel?.unit ?? .milliliters))
+                .font(.body.weight(.semibold))
+            if let sides = FeedText.sideMinutes(row.entry) {
+                Text(sides)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(NBColor.secondaryText)
+                    .accessibilityLabel(FeedText.sides(row.entry) ?? sides)
+            }
+            if row.entry.needsReview { ReviewBadge() }
+        case .pump(let entry):
+            Text(PumpText.title(entry, unit: pumpModel?.unit ?? .milliliters))
+                .font(.body.weight(.semibold))
+            Text(PumpText.detail(entry, unit: pumpModel?.unit ?? .milliliters))
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(NBColor.secondaryText)
+        }
+    }
+
+    /// The gap to the feed before: "3 h 24 min" when it's the entry below, "4 h 17 min since
+    /// 7:28 PM" when a pumping session sits in between.
+    private func gapText(_ next: HistoryItem) -> String? {
+        guard case .feed(let row) = item, let gap = row.sincePrevious else { return nil }
+        if case .feed = next { return DurationText.short(gap) }
+        let previous = row.entry.start.addingTimeInterval(-gap)
+        return String(localized: "\(DurationText.short(gap)) since \(previous.formatted(.dateTime.hour().minute()))")
+    }
+
+    private func connectorHeight(to next: HistoryItem) -> CGFloat {
+        let gap = min(item.start.timeIntervalSince(next.start), Self.longestGap)
+        return max(8, CGFloat(gap / 60) * Self.pointsPerMinute - iconSize - 2 * Self.rowPadding)
+    }
+
+    private var notes: String {
+        switch item {
+        case .feed(let row): row.entry.notes
+        case .pump(let entry): entry.notes
+        }
+    }
+
+    private var glyph: FeedGlyph {
+        switch item {
+        case .feed(let row): row.entry.glyph
+        case .pump: .pumping
+        }
+    }
+
+    /// Breastfeeds match the Breastfeed button; here the color is the kind of entry, not a side.
+    private var tint: Color {
+        switch item {
+        case .feed(let row): row.entry.kind == .breast ? NBColor.left : row.entry.tint
+        case .pump: NBColor.pump
+        }
+    }
+
+    private var ink: Color {
+        switch item {
+        case .feed(let row): row.entry.kind == .breast ? NBColor.leftInk : row.entry.ink
+        case .pump: NBColor.pumpInk
         }
     }
 }

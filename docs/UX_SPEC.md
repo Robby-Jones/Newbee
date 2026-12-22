@@ -17,7 +17,7 @@ TabView
 **Why four tabs (revised 2026-11-07).** The first build had five: Home, Calendar, History,
 Insights, Tools. In use they overlapped. Calendar and History were two views of the same past
 feeds, and every Tools card repeated something already elsewhere: "since last feed" (Home),
-the side tracker (Home's suggested side, Insights' L/R split), quick stats (Home's Today tiles and
+the side tracker (Home's suggested side, Insights' L/R split), quick stats (Home's last 24 hours and
 Insights), and the interval calculator (the gap labels between History rows). Popular feeding
 trackers keep one place for "now", one for "looking back" and one for trends, plus
 settings/profile: Huckleberry, Baby Tracker and Glow Baby all have a single history screen with
@@ -113,7 +113,7 @@ Light cards use dark text (the light Indigo card's text and inks are at least 5.
 
 ### Feed type icons
 - Breastfeed, Bottle and Pumping use Newbee's own **duotone** icons (`FeedIcon` in NewbeeShared): solid main shapes plus a lighter second tone at 45% (the baby, the empty part of a bottle), both in the feed's ink color. Parent cradling a baby / baby bottle with milk level / breast pump with bottle.
-- Use them wherever a feed type is shown: Home buttons, Today stats, History and Day rows, add-feed and filter menus (`Image(feedGlyph:)`), edit sheet header, Huckleberry import, PDF report, Lock Screen Live Activity.
+- Use them wherever a feed type is shown: Home buttons and timeline, History and Day rows, add-feed and filter menus (`Image(feedGlyph:)`), edit sheet header, Huckleberry import, PDF report, Lock Screen Live Activity.
 - Sources (24 × 24 SVG) and mockups: project files `feed-icons/`.
 
 ### Spacing, shape, motion
@@ -141,39 +141,35 @@ Skip (steps 1 and 2) and Start tracking both save whatever was entered. Shown on
 
 ### 3.2 Home / Dashboard
 
-*Revised 2026-11-07 (Superdesign round, Huckleberry-style layout, Newbee colors):* baby avatar,
-name and age at the top; a centered **Time since last feed** card ("2 h 14 min", "Breast · L 12 min · R 9 min ·
-9:41 PM"); three big round buttons **Left / Right / Bottle**, each captioned with when it was last
-used ("2 h ago"), the suggested side filled and tagged "Suggested"; Today's totals in one compact
-card; and the five most recent entries (breastfeeds, bottles and pumping) with their notes, each opening its edit sheet on tap. While a feed runs, the Time since last feed card
-becomes the live feed card and Left/Right open the timer instead of switching sides. The sketch
-below is the earlier layout.
+*Revised 2026-12-22 ("Feeding rhythm", picked by Robby from six mockups):*
 
-```
-Good evening                                   ⚙︎
-┌ Last feed ─────────────────────────────────┐
-│ 2 h 14 m ago                               │  ← large, relative, live
-│ 9:41 PM · Breast · L 12m R 9m               │
-│ Next side: ● R  (suggested)                 │
-└─────────────────────────────────────────────┘
-┌──────────────┐ ┌──────────────┐
-│  ▶ Start L   │ │  ▶ Start R   │   ← suggested side visually emphasised
-└──────────────┘ └──────────────┘
-┌ 🍼 Log bottle ───────────────────────────────┐
-Today ───────────────────────────────────────────
-[ ● Feeds 7 ] [ ♥ Breastfeeding 1 h 48 m ] [ 🍼 Bottles 180 mL ] [ ◷ Average gap 2 h 51 m ]
-Last 24 h: 9 feeds · avg interval 2 h 40 m  (rolling)
-```
-- The baby's name and age from Settings show under the greeting ("Ava · 3 wk 2 d old").
-- The suggested next side is shown once, on its Start button ("Suggested"), not repeated in the
-  Last feed card.
-- Log bottle is a single row with today's bottle count. Past bottles are in History, not listed on Home.
-- Tiles follow Apple Health's summary style: a tinted symbol and label, then the value.
-- **Active state:** the "Last feed" card becomes a live **Active Session card** (side, per-side and total timers, Pause / Open timer). Start buttons are replaced by "Switch to R".
-- **Empty state:** "No feeds yet. Start your first one below." Start buttons remain.
+1. **Header:** baby photo (48 pt), name and age, or a greeting without a profile. Left-aligned and
+   compact, so more of the timeline fits.
+2. **Since last feed** card: the time with large digits and small units, and a bar toward the usual
+   gap. The left caption is when the count began (the last feed's start or end, per "Count from"),
+   the right one "Usually around 10:30 PM", to the nearest 10 minutes. Past the mark the bar keeps
+   filling in the same color. It is a description of this baby's last week, not advice, so there is
+   no warning color and no word like "due" or "late".
+3. **Breastfeed / Bottle / Pumping:** round buttons with a light wash of their color, the name and a
+   caption below ("Next: Left", "7 h 53 min ago"). Breastfeed is solid while a feed runs.
+4. **On-Call Shift card**, when there is something to say (below).
+5. **Last 24 hours:** a totals line ("8 feeds · 2 h 13 min breast · 3.5 oz bottle") and a timeline
+   of every feed and pumping session, newest first. The space between entries follows the time
+   between them (half a point per minute, up to 6 hours), with the gap between feeds written on the
+   line. Tap an entry to edit it. A rolling day instead of "today", which is empty after midnight.
+
+- **Usual gap** (`FeedingRhythm`): the median start-to-start gap of the last 7 days, with day and
+  night (10 PM to 6 AM) apart; a gap belongs to the part of the day it starts in. Gaps over 12 hours
+  don't count (feeds weren't logged). With fewer than 5 gaps for that part of the day, or more than
+  12 hours since the last feed, the bar is hidden and a line about the last feed shows instead.
+- **Active state:** the card becomes the running feed with the same rows (total time, L/R bar, time
+  per side), so the buttons don't move. It opens the timer; nothing on Home switches sides.
+- **Empty state:** "No feeds yet. Tap Breastfeed or Bottle below to log the first one."
+- **Large text:** digits, buttons and icons scale; at accessibility sizes the buttons stack and the
+  time moves above each timeline entry.
 - **Error state:** store failed to load → full-screen message with Retry and "Export data" (never silently reset).
 
-**On-Call Shift card** (shared logs only, docs/NIGHT_SHIFT.md): below Today and above Recent, one
+**On-Call Shift card** (shared logs only, docs/NIGHT_SHIFT.md): below the buttons and above Last 24 hours, one
 card when there is something to say. Nobody on call: "Start on-call" with a Start button, which opens a sheet to pick the end time (the
 whole card is the button).
 During a shift: "You're on call" with End, or "Your partner is on call" with Take over. Morning,
@@ -278,7 +274,7 @@ preview.
 - Every chart is press-and-hold: on bar charts the held bar stays full strength, the others fade, and a pill under the bar replaces the date labels with that bar's breakdown; on the curves a line and dot follow the finger; on the Breastfeeding ring the held side grows and the center shows its total time. A selection haptic ticks as the held item changes. Bars have rounded corners over a soft rounded plot backdrop.
 - Comparisons with the previous period are part of each card's one-line summary. The former
   "Compared with before" card was removed: it ignored the range picker and repeated the Feeds
-  card and Home's Today tiles.
+  card and Home's Last 24 hours line.
 - One footer under all the cards: "Based on your recorded feeds. Not medical advice." Values from `manual`/`recovered` sessions are marked "includes estimated entries" when present.
 - **Insufficient data state:** "Insights appear after a couple of days of tracking". Show what exists.
 
@@ -328,7 +324,7 @@ Small only (Robby, 2026-12-06), like Huckleberry's and Baby Tracker's widgets. T
 
 | Flow | Taps |
 |---|---|
-| Start feed from Home | 1 (Start L/R) |
+| Start feed from Home | 2 (Breastfeed → side) |
 | Switch side from Lock Screen | 1 |
 | End feed from Lock Screen | 1 |
 | Log a preset bottle | 3 (Log bottle → preset → Save) |

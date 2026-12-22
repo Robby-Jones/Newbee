@@ -181,25 +181,25 @@ struct HistoryTimelineTests {
         #expect(!FeedFilter.pump.includes(feeds[0]))
     }
 
-    @Test func recentMergesFeedsAndPumpsUpToFive() {
-        let feeds = [feed(9), feed(7), feed(5), feed(3), feed(1)]
-        let pumps = [pump(8), pump(6), pump(-2)]
-        let recent = HistoryTimeline.recent(feeds: feeds, pumps: pumps, now: day.addingTimeInterval(10 * 3600))
-        #expect(HistoryTimeline.recentLimit == 5)
-        #expect(recent.map(\.id) == [feeds[0].id, pumps[0].id, feeds[1].id, pumps[1].id, feeds[2].id])
+    @Test func last24HoursMergesFeedsAndPumpsNewestFirst() {
+        // Hours from midnight: now is 10, so the window starts just after -14.
+        let feeds = [feed(9), feed(5), feed(-13), feed(-14), feed(-16)]
+        let pumps = [pump(8), pump(-15)]
+        let items = HistoryTimeline.last24Hours(feeds: feeds, pumps: pumps, now: day.addingTimeInterval(10 * 3600))
+        #expect(items.map(\.id) == [feeds[0].id, pumps[0].id, feeds[1].id, feeds[2].id])
         // The oldest feed shown still has its gap, from the feed before it that isn't shown.
-        if case .feed(let row) = recent[4] {
-            #expect(approx(row.sincePrevious, 2 * 3600, tolerance: 1e-3))
+        if case .feed(let row) = items[3] {
+            #expect(approx(row.sincePrevious, 3600, tolerance: 1e-3))
         } else {
-            Issue.record("Expected the fifth item to be a feed")
+            Issue.record("Expected the fourth item to be a feed")
         }
     }
 
-    @Test func recentLeavesOutFutureEntriesAndShowsFewerWhenThereAreFewer() {
+    @Test func last24HoursLeavesOutFutureEntries() {
         let feeds = [feed(12), feed(2)]
         let pumps = [pump(11), pump(1)]
-        let recent = HistoryTimeline.recent(feeds: feeds, pumps: pumps, now: day.addingTimeInterval(10 * 3600))
-        #expect(recent.map(\.id) == [feeds[1].id, pumps[1].id])
-        #expect(HistoryTimeline.recent(feeds: [], pumps: [], now: day).isEmpty)
+        let items = HistoryTimeline.last24Hours(feeds: feeds, pumps: pumps, now: day.addingTimeInterval(10 * 3600))
+        #expect(items.map(\.id) == [feeds[1].id, pumps[1].id])
+        #expect(HistoryTimeline.last24Hours(feeds: [], pumps: [], now: day).isEmpty)
     }
 }

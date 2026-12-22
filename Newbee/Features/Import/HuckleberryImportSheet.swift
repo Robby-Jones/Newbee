@@ -233,7 +233,7 @@ private struct StepRow: View {
         HStack(alignment: .firstTextBaseline, spacing: NBSpacing.m) {
             Text("\(number)")
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(NBColor.onAccent)
                 .frame(width: 24, height: 24)
                 .background(NBColor.accent, in: .circle)
                 .accessibilityHidden(true)

@@ -26,7 +26,7 @@ says so.
 
 ## Home
 
-One card under Today (below the three big buttons, above Recent), and only when there is something to say:
+One card below the three big buttons, above Last 24 hours, and only when there is something to say:
 
 | When | Card | Control |
 |---|---|---|
@@ -35,7 +35,7 @@ One card under Today (below the three big buttons, above Recent), and only when 
 | The partner is on call | 💤 **Your partner is on call** · "Until 7:00 AM. This iPhone stays quiet." | Take over |
 | The partner's shift is over | ☀️ **While you slept** · "3 feeds, the last at 5:10 AM" · "32 min nursing · 4 oz by bottle" | ✕ (dismiss) |
 
-The card sits below Today and above Recent, so the buttons never move under a thumb at 3 a.m.
+The card sits below the buttons, so the buttons never move under a thumb at 3 a.m.
 
 ## Settings → On-Call Shift
 

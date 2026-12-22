@@ -246,6 +246,10 @@ struct PreferencesTests {
         )
         #expect(FeedText.title(bottle, unit: .fluidOunces) == "Bottle · 3 oz formula")
         #expect(FeedText.title(bottle, unit: .milliliters) == "Bottle · 90 mL formula")
+        #expect(FeedText.sideMinutes(bottle) == nil)
+
+        let breast = FeedEntry(id: UUID(), start: .now, end: .now, details: .breast(left: 725, right: 0, firstSide: .left, lastSide: .left))
+        #expect(FeedText.sideMinutes(breast) == "L 12 · R 0")
 
         let pump = PumpEntry(startedAt: .now, leftML: 59.147059125, rightML: 29.5735295625, enteredUnit: .fluidOunces)
         #expect(PumpText.title(pump, unit: .milliliters) == "Pumping · 89 mL")

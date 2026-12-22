@@ -8,6 +8,10 @@ extension NBColor {
     /// enough that white text would fall below WCAG AA.
     static let onSide = Color(light: 0x1B1B20, dark: 0x0F0F12)
 
+    /// Text and glyphs on an `accent` fill: white in light mode, dark in dark mode, where the
+    /// accents are too light for white (2.0:1 to 2.8:1).
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x0F0F12)
+
     /// Pumping sessions: a soft rose, distinct from the side and bottle colors.
     static let pump = Color(light: 0xE58FAE, dark: 0xF0A8C2)
     /// `pump` as a text or icon color (see the contrast rules on NBColor).

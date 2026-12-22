@@ -597,12 +597,15 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.terminate()
     }
 
-    /// Home's Recent list with five entries, a pumping session among them, and the pumping edit
-    /// sheet that a tap on it opens.
+    /// Home: the bar toward the usual gap, the last 24 hours with a pumping session in them and
+    /// the edit sheet a tap on it opens, then a running feed and a large text size.
     @MainActor
-    func testHomeRecent() throws {
+    func testHomeRhythm() throws {
         let app = launch()
-        // Log a pumping session now, so one is in the latest five whatever time the run starts.
+        XCTAssertTrue(app.buttons["breastfeedButton"].firstMatch.waitForExistence(timeout: 15))
+        settle()
+        capture("home-rhythm")
+        // Log a pumping session now, so one is at the top whatever time the run starts.
         let pump = app.buttons["logPumpButton"].firstMatch
         XCTAssertTrue(pump.waitForExistence(timeout: 10))
         pump.tap()
@@ -615,20 +618,41 @@ final class ReviewScreenshots: ScreenshotTestCase {
         save.tap()
         XCTAssertTrue(pump.waitForExistence(timeout: 10))
 
-        let rows = app.buttons.matching(identifier: "home.recent.row")
+        let rows = app.buttons.matching(identifier: "home.timeline.row")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
-        reveal(rows.element(boundBy: rows.count - 1), in: app)
+        // Sample feeds are at most 3.5 h apart, so 24 hours hold at least six, plus the pumping.
+        XCTAssertGreaterThanOrEqual(rows.count, 7)
+        app.swipeUp()
         settle()
-        XCTAssertEqual(rows.count, 5)
-        capture("home-recent")
+        capture("home-rhythm-timeline")
 
         let pumpRow = rows.matching(NSPredicate(format: "label CONTAINS %@", "Pumping")).firstMatch
         XCTAssertTrue(pumpRow.exists)
+        if !pumpRow.isHittable { app.swipeDown() }
         pumpRow.tap()
         XCTAssertTrue(app.buttons["pump.save"].firstMatch.waitForExistence(timeout: 5))
         settle()
-        capture("home-recent-pump-edit")
+        capture("home-rhythm-pump-edit")
         app.terminate()
+
+        let feeding = launch(["-screenshotActiveFeed"])
+        // The timer may open by itself for a running feed.
+        let minimize = feeding.buttons["Minimize"].firstMatch
+        if minimize.waitForExistence(timeout: 5) { minimize.tap() }
+        XCTAssertTrue(feeding.buttons["breastfeedButton"].firstMatch.waitForExistence(timeout: 15))
+        settle()
+        capture("home-rhythm-feeding")
+        feeding.terminate()
+
+        let large = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        XCTAssertTrue(large.buttons["breastfeedButton"].firstMatch.waitForExistence(timeout: 15))
+        settle()
+        capture("home-rhythm-large-text")
+        large.swipeUp()
+        large.swipeUp()
+        settle()
+        capture("home-rhythm-large-text-timeline")
+        large.terminate()
     }
 
     /// Scrolls the list until `element` can be tapped.

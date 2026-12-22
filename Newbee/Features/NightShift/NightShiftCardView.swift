@@ -52,7 +52,7 @@ struct NightShiftCardView: View {
                         } else {
                             Text("Start")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(NBColor.onAccent)
                                 .padding(.horizontal, NBSpacing.m)
                                 .padding(.vertical, NBSpacing.s)
                                 .background(NBColor.accent, in: Capsule())

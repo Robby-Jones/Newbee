@@ -51,7 +51,7 @@ struct OnboardingView: View {
                     Text(primaryTitle)
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: NBLayout.primaryControlHeight - 4)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(NBColor.onAccent)
                         .background(NBColor.accent, in: .capsule)
                         .contentShape(.capsule)
                 }
@@ -287,7 +287,7 @@ private struct PhotoPickerBubble: View {
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: badge)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(NBColor.onAccent)
                             .frame(width: 36, height: 36)
                             .background(NBColor.accent, in: .circle)
                             .overlay(Circle().strokeBorder(NBColor.canvas, lineWidth: 3))

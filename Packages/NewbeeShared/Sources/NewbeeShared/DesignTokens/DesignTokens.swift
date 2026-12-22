@@ -19,7 +19,7 @@ public enum NBColor {
     // that read them when it changes (`NBTheme.current` is observed).
     public static var canvas: Color { Color(themed: { $0.canvas }) }
     public static var card: Color { Color(themed: { $0.card }) }
-    /// Used as text, as a button fill under white text and as a tint, so it passes AA as is in
+    /// Used as text, as a button fill (under the app's `onAccent`) and as a tint, so it passes AA in
     /// every theme (at least 4.9:1 on the canvas).
     public static var accent: Color { Color(themed: { $0.accent }) }
     /// Breastfeeds in charts (`NBThemeColors.chartBreast`).

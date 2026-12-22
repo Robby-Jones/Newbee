@@ -37,6 +37,12 @@ enum FeedText {
         return "L \(DurationText.short(left)) · R \(DurationText.short(right))"
     }
 
+    /// "L 12 · R 9" in whole minutes, for breastfeeds only, where the title already says "min".
+    static func sideMinutes(_ entry: FeedEntry) -> String? {
+        guard case let .breast(left, right, _, _) = entry.details else { return nil }
+        return "L \(Int(DurationText.sanitized(left) / 60)) · R \(Int(DurationText.sanitized(right) / 60))"
+    }
+
     /// "L 12 min · R 9 min", leaving out a side with no time ("L 20 min"). For the calendar.
     static func usedSides(left: TimeInterval, right: TimeInterval) -> String {
         var parts: [String] = []
