@@ -56,9 +56,9 @@ final class ReviewScreenshots: ScreenshotTestCase {
             if state == "onDuty" {
                 app.tabBars.buttons["Settings"].tap()
                 XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
-                // Bring the whole On-Call Shift section, footer included, above the tab bar.
+                app.openSettingsPage("settings.onCallShiftPage", title: "On-Call Shift")
                 let alarm = app.descendants(matching: .any)["settings.nightShiftAlarm"].firstMatch
-                reveal(alarm, in: app)
+                XCTAssertTrue(alarm.waitForExistence(timeout: 5))
                 settle()
                 capture("night-shift-settings")
             }
@@ -222,6 +222,30 @@ final class ReviewScreenshots: ScreenshotTestCase {
         }
     }
 
+    /// The Settings page as a baby card, sharing and rows that open pages, then the Baby page and
+    /// one settings page.
+    @MainActor
+    func testSettingsLayout() throws {
+        let app = launch(["-sharingPreview", "shared"])
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings.babyPage"].firstMatch.waitForExistence(timeout: 10))
+        settle()
+        capture("settings-layout-top")
+        reveal(app.buttons["settings.about"].firstMatch, in: app)
+        settle()
+        capture("settings-layout-bottom")
+        app.swipeDown()
+        app.swipeDown()
+        app.openSettingsPage("settings.babyPage", title: "Baby")
+        settle()
+        capture("settings-layout-baby")
+        app.navigationBars["Baby"].buttons.element(boundBy: 0).tap()
+        app.openSettingsPage("settings.unitsPage", title: "Bottle and pumping")
+        settle()
+        capture("settings-layout-units")
+        app.terminate()
+    }
+
     /// Settings with help text behind (i) buttons in the section headers, and two of the popovers.
     @MainActor
     func testSettingsInfoButtons() throws {
@@ -287,13 +311,12 @@ final class ReviewScreenshots: ScreenshotTestCase {
     func testStartingSideSetting() throws {
         let app = launch()
         app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        app.openSettingsPage("settings.breastfeedingPage", title: "Breastfeeding")
         let picker = app.descendants(matching: .any)["settings.startingSide"].firstMatch
         let switchFrom = app.descendants(matching: .any)["settings.switchFrom"].firstMatch
-        // Settings is a lazy Form and the Breastfeeding section now starts below the fold (the
-        // "Log pumping as total only" row above it), so its rows only exist once scrolled to.
-        XCTAssertTrue(app.descendants(matching: .any)["settings.babyName"].firstMatch.waitForExistence(timeout: 10))
-        reveal(picker, in: app)
-        reveal(switchFrom, in: app)
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertTrue(switchFrom.exists)
         settle()
         capture("starting-side-alternate")
 
@@ -304,9 +327,6 @@ final class ReviewScreenshots: ScreenshotTestCase {
         app.buttons["Side you started on"].firstMatch.tap()
         settle()
 
-        // Room above the header so the popover isn't cut off by the navigation bar.
-        app.swipeDown()
-        settle()
         app.buttons["settings.info.breastfeeding"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["settings.infoText"].firstMatch.waitForExistence(timeout: 5))
         settle()
@@ -314,7 +334,6 @@ final class ReviewScreenshots: ScreenshotTestCase {
         // A tap in the left margin, well below the popover, closes it.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.75)).tap()
         settle()
-        reveal(picker, in: app)
 
         picker.tap()
         XCTAssertTrue(app.buttons["Always right"].firstMatch.waitForExistence(timeout: 5))
@@ -343,9 +362,10 @@ final class ReviewScreenshots: ScreenshotTestCase {
     func testPumpingTotalOnly() throws {
         let app = launch()
         app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        app.openSettingsPage("settings.unitsPage", title: "Bottle and pumping")
         let toggle = app.switches["settings.pumpTotalOnly"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        reveal(toggle, in: app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         settle()
         capture("pump-total-settings-off")
         // The switch itself sits at the trailing edge of the row.

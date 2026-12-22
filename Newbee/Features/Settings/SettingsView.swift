@@ -6,8 +6,8 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-/// Settings (docs/UX_SPEC.md §3.10): baby profile, units and bottle presets, reminders,
-/// Live Activities, appearance, data (export, import, backup, delete all) and about.
+/// Settings (docs/UX_SPEC.md §3.10): a baby card, partner sharing, then short groups of rows
+/// that each open their own page, like iOS Settings.
 ///
 /// The Settings tab.
 struct SettingsView: View {
@@ -25,56 +25,120 @@ struct SettingsView: View {
 
     private var form: some View {
         Form {
-            BabyProfileSection()
-            ICloudSyncRow()
+            Section {
+                BabyCardRow()
+            }
             SharingSection()
             if let preferences {
-                NightShiftSettingsSection(preferences: preferences)
-                UnitsSection(preferences: preferences)
-                BreastfeedingSection(preferences: preferences)
-                TimeSinceLastFeedSection(preferences: preferences)
+                Section {
+                    SettingsPageRow(.units, value: Self.unitsValue(preferences))
+                    SettingsPageRow(.breastfeeding, value: preferences.startingSide.mode.title)
+                    SettingsPageRow(.timeSinceLastFeed, value: preferences.reminders.basis.shortTitle)
+                    OnCallShiftRow()
+                } header: {
+                    Text("Feeding")
+                }
                 Section {
                     SettingsPageRow(
-                        .notifications, title: "Notifications", systemImage: "bell",
+                        .notifications,
                         value: preferences.reminders.needsNotifications ? String(localized: "On") : String(localized: "Off")
                     )
-                }
-                LiveActivitiesSection()
-                Section {
-                    SettingsPageRow(.appearance, title: "Appearance", systemImage: "paintpalette", value: preferences.colorTheme.title)
+                    LiveActivitiesRow()
+                    ICloudSyncRow()
+                    SettingsPageRow(.appearance, value: preferences.colorTheme.title)
                 }
             }
-            // Like iOS Settings: rows that open their own page.
             Section {
-                SettingsPageRow(.yourData, title: "Your data", systemImage: "externaldrive")
-                SettingsPageRow(.about, title: "About", systemImage: "info.circle")
+                SettingsPageRow(.yourData)
+                SettingsPageRow(.about)
             }
         }
+    }
+
+    /// "oz", or "mL, oz" when bottles and pumping use different units.
+    static func unitsValue(_ preferences: AppPreferences) -> String {
+        let bottle = preferences.volumeUnit.symbol
+        let pump = preferences.pumpVolumeUnit.symbol
+        return bottle == pump ? bottle : "\(bottle), \(pump)"
     }
 }
 
 /// The pages Settings opens, pushed by value.
 enum SettingsPage: Hashable {
-    case iCloud, notifications, appearance, liveActivityColor, yourData, about
+    case baby, units, breastfeeding, timeSinceLastFeed, onCallShift
+    case notifications, liveActivities, iCloud, appearance, liveActivityColor
+    case yourData, about
 
     @MainActor @ViewBuilder
     func destination(preferences: AppPreferences?) -> some View {
         switch self {
-        case .iCloud: ICloudSettingsView()
+        case .baby: BabySettingsView()
+        case .units:
+            if let preferences { SettingsFormPage(.units) { UnitsSection(preferences: preferences) } }
+        case .breastfeeding:
+            if let preferences { SettingsFormPage(.breastfeeding) { BreastfeedingSection(preferences: preferences) } }
+        case .timeSinceLastFeed:
+            if let preferences { SettingsFormPage(.timeSinceLastFeed) { TimeSinceLastFeedSection(preferences: preferences) } }
+        case .onCallShift:
+            if let preferences { SettingsFormPage(.onCallShift) { NightShiftSettingsSection(preferences: preferences) } }
         case .notifications: NotificationsSettingsView()
+        case .liveActivities: SettingsFormPage(.liveActivities) { LiveActivitiesSection() }
+        case .iCloud: SettingsFormPage(.iCloud) { ICloudSyncSection() }
         case .appearance:
-            if let preferences { AppearanceSettingsView(preferences: preferences) }
+            if let preferences { SettingsFormPage(.appearance) { AppearanceSection(preferences: preferences) } }
         case .liveActivityColor:
             if let preferences { LiveActivityColorView(preferences: preferences) }
         case .yourData: DataSettingsView()
-        case .about: AboutSettingsView()
+        case .about: SettingsFormPage(.about) { AboutSection() }
+        }
+    }
+
+    /// The row's text and the page's title.
+    var title: LocalizedStringKey {
+        switch self {
+        case .baby: "Baby"
+        case .units: "Bottle and pumping"
+        case .breastfeeding: "Breastfeeding"
+        case .timeSinceLastFeed: "Time since last feed"
+        case .onCallShift: "On-Call Shift"
+        case .notifications: "Notifications"
+        case .liveActivities: "Live Activities"
+        case .iCloud: "iCloud"
+        case .appearance: "Appearance"
+        case .liveActivityColor: "Live Activity"
+        case .yourData: "Your data"
+        case .about: "About"
+        }
+    }
+
+    /// The row's icon tile, in the feed colors so the list reads like the rest of the app.
+    var style: SettingsRowStyle {
+        switch self {
+        case .baby: SettingsRowStyle(glyph: .system("heart.fill"), tint: NBColor.accent, ink: NBColor.accent)
+        case .units: SettingsRowStyle(glyph: .feed(.bottle), tint: NBColor.bottleBreastMilk, ink: NBColor.bottleBreastMilkInk)
+        case .breastfeeding: SettingsRowStyle(glyph: .feed(.breastfeed), tint: NBColor.left, ink: NBColor.leftInk)
+        case .timeSinceLastFeed: SettingsRowStyle(glyph: .system("clock.fill"), tint: NBColor.right, ink: NBColor.rightInk)
+        case .onCallShift: SettingsRowStyle(glyph: .system("moon.fill"), tint: NBColor.accent, ink: NBColor.accent)
+        case .notifications: SettingsRowStyle(glyph: .system("bell.fill"), tint: NBColor.pump, ink: NBColor.pumpInk)
+        case .liveActivities: SettingsRowStyle(glyph: .system("platter.filled.bottom.iphone"), tint: NBColor.left, ink: NBColor.leftInk)
+        case .iCloud: SettingsRowStyle(glyph: .system("icloud.fill"), tint: NBColor.right, ink: NBColor.rightInk)
+        case .appearance: SettingsRowStyle(glyph: .system("paintpalette.fill"), tint: NBColor.bottleBreastMilk, ink: NBColor.bottleBreastMilkInk)
+        case .liveActivityColor: SettingsRowStyle(glyph: .system("paintbrush.fill"), tint: NBColor.left, ink: NBColor.leftInk)
+        case .yourData: SettingsRowStyle(glyph: .system("externaldrive.fill"), tint: NBColor.secondaryText, ink: NBColor.secondaryText)
+        case .about: SettingsRowStyle(glyph: .system("info"), tint: NBColor.secondaryText, ink: NBColor.secondaryText)
         }
     }
 
     var accessibilityIdentifier: String {
         switch self {
-        case .iCloud: "settings.iCloudPage"
+        case .baby: "settings.babyPage"
+        case .units: "settings.unitsPage"
+        case .breastfeeding: "settings.breastfeedingPage"
+        case .timeSinceLastFeed: "settings.timeSinceLastFeedPage"
+        case .onCallShift: "settings.onCallShiftPage"
         case .notifications: "settings.notificationsPage"
+        case .liveActivities: "settings.liveActivitiesPage"
+        case .iCloud: "settings.iCloudPage"
         case .appearance: "settings.appearancePage"
         case .liveActivityColor: "settings.liveActivityColor"
         case .yourData: "settings.yourData"
@@ -83,17 +147,14 @@ enum SettingsPage: Hashable {
     }
 }
 
-/// A row that opens one of Settings' pages, with the current value on the right like iOS Settings.
+/// A row that opens one of Settings' pages: its icon tile, its title, and the current value on
+/// the right like iOS Settings.
 struct SettingsPageRow: View {
     let page: SettingsPage
-    let title: LocalizedStringKey
-    let systemImage: String
     let value: String?
 
-    init(_ page: SettingsPage, title: LocalizedStringKey, systemImage: String, value: String? = nil) {
+    init(_ page: SettingsPage, value: String? = nil) {
         self.page = page
-        self.title = title
-        self.systemImage = systemImage
         self.value = value
     }
 
@@ -103,22 +164,110 @@ struct SettingsPageRow: View {
                 LabeledContent {
                     Text(value)
                 } label: {
-                    Label(title, systemImage: systemImage)
+                    Label(page.title, systemImage: "circle")
+                        .labelStyle(SettingsLabelStyle(style: page.style))
                 }
             } else {
-                Label(title, systemImage: systemImage)
+                Label(page.title, systemImage: "circle")
+                    .labelStyle(SettingsLabelStyle(style: page.style))
             }
         }
         .accessibilityIdentifier(page.accessibilityIdentifier)
     }
 }
 
-/// Settings → iCloud: the sync switch and its status.
-private struct ICloudSettingsView: View {
+/// A Settings page that is one Form with an inline title.
+private struct SettingsFormPage<Content: View>: View {
+    let page: SettingsPage
+    @ViewBuilder var content: Content
+
+    init(_ page: SettingsPage, @ViewBuilder content: () -> Content) {
+        self.page = page
+        self.content = content()
+    }
+
     var body: some View {
-        Form { ICloudSyncSection() }
-            .navigationTitle("iCloud")
+        Form { content }
+            .navigationTitle(page.title)
             .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The baby's photo, name and age at the top of Settings, opening the Baby page.
+private struct BabyCardRow: View {
+    @Query(sort: \Baby.createdAt) private var babies: [Baby]
+    @Environment(BabyPhotoStore.self) private var photo: BabyPhotoStore?
+
+    var body: some View {
+        let baby = babies.first
+        let name = baby?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        NavigationLink(value: SettingsPage.baby) {
+            HStack(spacing: NBSpacing.m) {
+                BabyAvatar(image: photo?.image, size: 60)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name.isEmpty ? String(localized: "Add your baby") : name)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Color.primary)
+                    Text(baby?.birthDate.map { BabyAge.text(from: $0) } ?? String(localized: "Name, birth date and photo"))
+                        .font(.subheadline)
+                        .foregroundStyle(NBColor.secondaryText)
+                }
+            }
+            .padding(.vertical, NBSpacing.xs)
+        }
+        .accessibilityIdentifier(SettingsPage.baby.accessibilityIdentifier)
+    }
+}
+
+/// Settings → Baby: photo, name and birth date.
+private struct BabySettingsView: View {
+    var body: some View {
+        SettingsFormPage(.baby) { BabyProfileSection() }
+    }
+}
+
+/// The On-Call Shift row, shown when its page has something to set (a partner on the log and an
+/// iPhone that can ring alarms).
+private struct OnCallShiftRow: View {
+    @Environment(NightShiftModel.self) private var model: NightShiftModel?
+
+    var body: some View {
+        if let model, model.hasPartner, model.supportsAlarm {
+            SettingsPageRow(.onCallShift)
+        }
+    }
+}
+
+/// The Live Activities row, "On" or "Off" as iOS Settings allows them.
+private struct LiveActivitiesRow: View {
+    @State private var enabled = ActivityAuthorizationInfo().areActivitiesEnabled
+
+    var body: some View {
+        SettingsPageRow(.liveActivities, value: enabled ? String(localized: "On") : String(localized: "Off"))
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                enabled = ActivityAuthorizationInfo().areActivitiesEnabled
+            }
+    }
+}
+
+extension StartingSideSuggestion.Mode {
+    /// The picker's choice, also the Breastfeeding row's value.
+    var title: String {
+        switch self {
+        case .alternate: String(localized: "Alternate")
+        case .alwaysLeft: String(localized: "Always left")
+        case .alwaysRight: String(localized: "Always right")
+        }
+    }
+}
+
+extension ReminderSettings.Basis {
+    /// The Time since last feed row's value.
+    var shortTitle: String {
+        switch self {
+        case .start: String(localized: "From start")
+        case .end: String(localized: "From end")
+        }
     }
 }
 
@@ -136,17 +285,6 @@ private struct NotificationsSettingsView: View {
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .task { await reminders?.reschedule() }
-    }
-}
-
-/// Settings → Appearance: mode, color, the Live Activity's colors and the app icon.
-private struct AppearanceSettingsView: View {
-    @Bindable var preferences: AppPreferences
-
-    var body: some View {
-        Form { AppearanceSection(preferences: preferences) }
-            .navigationTitle("Appearance")
-            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -207,17 +345,6 @@ struct DataSettingsView: View {
         } catch {
             dataError = error.localizedDescription
         }
-    }
-}
-
-/// Settings → About: version, privacy, disclaimer and links, on a page of its own.
-struct AboutSettingsView: View {
-    var body: some View {
-        Form {
-            AboutSection()
-        }
-        .navigationTitle("About")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -589,9 +716,9 @@ private struct BreastfeedingSection: View {
     var body: some View {
         Section {
             Picker("Suggested starting side", selection: $preferences.startingSide.mode) {
-                Text("Alternate").tag(StartingSideSuggestion.Mode.alternate)
-                Text("Always left").tag(StartingSideSuggestion.Mode.alwaysLeft)
-                Text("Always right").tag(StartingSideSuggestion.Mode.alwaysRight)
+                ForEach(StartingSideSuggestion.Mode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
             }
             .accessibilityIdentifier("settings.startingSide")
             if preferences.startingSide.mode == .alternate {
@@ -865,9 +992,7 @@ private struct ICloudSyncRow: View {
 
     var body: some View {
         if let monitor, monitor.status != .unavailable {
-            Section {
-                SettingsPageRow(.iCloud, title: "iCloud", systemImage: "icloud", value: ICloudSyncSection.value(for: monitor.status))
-            }
+            SettingsPageRow(.iCloud, value: ICloudSyncSection.value(for: monitor.status))
         }
     }
 }

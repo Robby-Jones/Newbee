@@ -288,13 +288,21 @@ today and week totals on Home and in Insights, gaps between feeds in History, ma
 History's **+**, and export in Settings.
 
 ### 3.10 Settings
-Baby profile · **iCloud** row (value: sync status), opening its own page (**Sync with iCloud** switch, off on a fresh install; sync status once on) · Sharing (one row, see below) · On-Call Shift (Ring as alarm on iOS 26; shared logs only) · Bottle and pumping (a unit for each, shown everywhere including past entries, and each one's presets in a dropdown) · **Notifications** row (value: On/Off), opening its own page (feeding reminder: enable, interval, basis start/end, quiet hours, "still feeding?" threshold) · Live Activities status + dismissal policy · Interval definition · **Appearance** row (value: the color theme), opening its own page (system/light/dark, Color, Live Activity, App icon) · **Your data** row, opening its own page like iOS Settings (export, how backup works, **Import from Huckleberry**, **Remove imported data** (shown only when something was imported; simple alert), **Delete all data** with typed confirmation) · **About** row, opening its own page (version, privacy, disclaimer, links).
+Like iOS Settings (Robby, 2026-12-22): a short main page of rows that each open their own page (`SettingsPage`), with the current value on the right.
 
-**Pages.** iCloud, Notifications and Appearance are single rows with the current value on the right, each opening its own page (`SettingsPage`). A color theme change redraws every screen in place (the themed tokens observe `NBTheme.current`), so open pages and scroll positions stay put.
+1. **Baby card**: photo, name and age (or "Add your baby"), opening the Baby page (photo, name, birth date).
+2. **Sharing** (one row, see below).
+3. **Feeding**: Bottle and pumping (value: unit; a unit for each, shown everywhere including past entries, presets, total-only), Breastfeeding (value: suggested starting side), Time since last feed (value: From start / From end), On-Call Shift (Ring as alarm on iOS 26; shown on shared logs only).
+4. Notifications (value: On/Off; feeding reminder, interval, quiet hours, "still feeding?"), Live Activities (value: On/Off; status and Refresh), **iCloud** (value: sync status; **Sync with iCloud** switch, off on a fresh install), **Appearance** (value: the color theme; mode, Color, Live Activity, App icon).
+5. **Your data** (export, **Import from Huckleberry**, **Remove imported data** when something was imported, **Delete all data** with typed confirmation) and **About** (version, privacy, disclaimer, links).
+
+**Row icons.** Each row has a small rounded tile (`SettingsRowIcon`) in the feed colors: the pastel fill at about a quarter strength with the glyph in its ink color, so it passes contrast in light mode. Bottle and Breastfeeding use the app's own feed icons; the rest use SF Symbols. Your data and About are neutral gray.
+
+**Pages.** A color theme change redraws every screen in place (the themed tokens observe `NBTheme.current`), so open pages and scroll positions stay put.
 
 **Help text.** What a section does sits behind a subtle (i) after its header title, shown in a small popover when tapped (`SettingsSectionHeader`), so the list stays short. Footers are kept only for live status and warnings: the baby's age, the next reminder, why iCloud isn't syncing, a pending invitation, "Feed reminders are off, so nothing rings" and similar.
 
-**Sharing.** One row under the iCloud row, hidden when this iPhone has no iCloud account. With iCloud sync off it still shows: tapping it asks "Turn on iCloud sync?" and then opens the sharing sheet, and its (i) text says sharing turns on iCloud sync. It always opens Apple's own sharing sheet, which does the inviting, shows who is on the log, and stops sharing or leaves. Newbee adds no screens of its own.
+**Sharing.** One row under the baby card, hidden when this iPhone has no iCloud account. With iCloud sync off it still shows: tapping it asks "Turn on iCloud sync?" and then opens the sharing sheet, and its (i) text says sharing turns on iCloud sync. It always opens Apple's own sharing sheet, which does the inviting, shows who is on the log, and stops sharing or leaves. Newbee adds no screens of its own.
 
 | State | Row | (i) text | Footer |
 |---|---|---|---|
