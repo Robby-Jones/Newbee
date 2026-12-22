@@ -62,6 +62,7 @@ struct SharingSectionContent: View {
             Button(action: open) {
                 HStack {
                     Label(Self.title(for: status), systemImage: "person.2")
+                        .labelStyle(SettingsLabelStyle(style: Self.rowStyle))
                     Spacer()
                     if isWorking {
                         ProgressView()
@@ -85,6 +86,8 @@ struct SharingSectionContent: View {
             }
         }
     }
+
+    static let rowStyle = SettingsRowStyle(glyph: .system("person.2.fill"), tint: NBColor.right, ink: NBColor.rightInk)
 
     static func title(for status: CloudSharing.Status) -> String {
         switch status {
