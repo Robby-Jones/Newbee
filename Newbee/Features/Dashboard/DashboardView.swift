@@ -271,10 +271,14 @@ private struct HeroDuration: View {
     }
 
     private var styled: AttributedString {
-        let hasDigits = text.contains(where: \.isNumber)
-        return text.reduce(into: AttributedString()) { result, character in
+        let characters = Array(text)
+        let hasDigits = characters.contains(where: \.isNumber)
+        return characters.indices.reduce(into: AttributedString()) { result, index in
+            let character = characters[index]
+            // The space before a number is a large one, so each unit stays with its own number.
+            let startsNumber = character.isWhitespace && characters.indices.contains(index + 1) && characters[index + 1].isNumber
             var piece = AttributedString(String(character))
-            let size = character.isNumber ? digitSize : (hasDigits ? unitSize : digitSize * 0.7)
+            let size = character.isNumber || startsNumber ? digitSize : (hasDigits ? unitSize : digitSize * 0.7)
             piece.font = Font.system(size: size, weight: .bold, design: .rounded).monospacedDigit()
             result += piece
         }
