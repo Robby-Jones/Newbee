@@ -4,8 +4,8 @@ import SwiftData
 import SwiftUI
 
 /// Every finished feed, breast and bottle (docs/UX_SPEC.md §3.6), plus pumping sessions and
-/// sleep, as a day-grouped list or a month calendar of feeds (§3.5). One place for looking back, like the history screens in Huckleberry
-/// and Apple Fitness.
+/// sleep, as a day-grouped list or a month calendar of feeds (§3.5). One place for looking back,
+/// like the history screens in Huckleberry and Apple Fitness.
 ///
 /// In the list: tap or swipe right to edit, swipe left to delete (with confirmation and undo),
 /// and filter by kind. Both modes can add a feed that wasn't timed.
