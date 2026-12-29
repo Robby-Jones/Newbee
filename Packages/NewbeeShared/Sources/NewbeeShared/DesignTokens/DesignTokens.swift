@@ -28,6 +28,8 @@ public enum NBColor {
     public static let right = Color(light: 0x4FB3A9, dark: 0x6FCFC4)
     public static let bottleBreastMilk = Color(light: 0xF2A37B, dark: 0xF5B593)
     public static let bottleFormula = Color(light: 0xE8C25A, dark: 0xEDD07A)
+    /// Sleep: a soft night-sky blue.
+    public static let sleep = Color(light: 0x6E9BD8, dark: 0x9CC0F0)
     /// Used as text and as a button fill under white text, so it passes AA as is.
     public static let destructive = Color(light: 0xAE2F4B, dark: 0xE88092)
 
@@ -35,6 +37,7 @@ public enum NBColor {
     public static let rightInk = Color(light: 0x26706A, dark: 0x6FCFC4)
     public static let bottleBreastMilkInk = Color(light: 0xA9522A, dark: 0xF5B593)
     public static let bottleFormulaInk = Color(light: 0x846510, dark: 0xEDD07A)
+    public static let sleepInk = Color(light: 0x2F5E9E, dark: 0x9CC0F0)
 
     /// Secondary text. The system `.secondary` is about 3.3:1 on the light canvas, below AA.
     public static let secondaryText = Color(light: 0x66666C, dark: 0xA1A1AA)

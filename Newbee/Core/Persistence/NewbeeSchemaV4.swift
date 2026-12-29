@@ -214,7 +214,7 @@ extension NewbeeSchemaV4.FeedingSession {
     }
 }
 
-// The app always works with the latest schema through these aliases.
+// The app always works with the latest schema through these aliases (`SleepSession` is in V5).
 typealias Baby = NewbeeSchemaV4.Baby
 typealias FeedingSession = NewbeeSchemaV4.FeedingSession
 typealias FeedingSegment = NewbeeSchemaV4.FeedingSegment
@@ -223,17 +223,21 @@ typealias PumpDetails = NewbeeSchemaV4.PumpDetails
 
 /// Every schema change adds a version and a migration stage here.
 enum NewbeeMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [NewbeeSchemaV1.self, NewbeeSchemaV2.self, NewbeeSchemaV3.self, NewbeeSchemaV4.self] }
+    static var schemas: [any VersionedSchema.Type] {
+        [NewbeeSchemaV1.self, NewbeeSchemaV2.self, NewbeeSchemaV3.self, NewbeeSchemaV4.self, NewbeeSchemaV5.self]
+    }
 
     /// V1 → V2 only adds the `PumpDetails` entity and an optional relationship to it, and V2 → V3
     /// only adds the optional `Baby.photoData` (and changes a delete rule, which isn't stored), and
-    /// V3 → V4 only adds `PumpDetails.isTotalOnly` with a default of `false`, so
+    /// V3 → V4 only adds `PumpDetails.isTotalOnly` with a default of `false`, and V4 → V5 only
+    /// adds the `SleepSession` entity, so
     /// SwiftData migrates the store in place without touching existing rows.
     static var stages: [MigrationStage] {
         [
             .lightweight(fromVersion: NewbeeSchemaV1.self, toVersion: NewbeeSchemaV2.self),
             .lightweight(fromVersion: NewbeeSchemaV2.self, toVersion: NewbeeSchemaV3.self),
             .lightweight(fromVersion: NewbeeSchemaV3.self, toVersion: NewbeeSchemaV4.self),
+            .lightweight(fromVersion: NewbeeSchemaV4.self, toVersion: NewbeeSchemaV5.self),
         ]
     }
 }

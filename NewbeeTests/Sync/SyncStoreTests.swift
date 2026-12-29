@@ -103,6 +103,48 @@ struct SyncStoreTests {
         #expect(copiedPump.pump?.rightML == 45.5)
     }
 
+    /// A sleep crosses while it runs, then ends and is deleted on the other phone.
+    @Test func aSleepCrossesToAnotherStore() throws {
+        let here = try makeInMemoryContainer()
+        let there = try makeInMemoryContainer()
+        let source = SwiftDataSyncStore(container: here)
+        let target = SwiftDataSyncStore(container: there)
+        let repository = SwiftDataSleepRepository(container: here)
+        let copies = SwiftDataSleepRepository(container: there)
+        var sleep = SleepEntry(startedAt: now.addingTimeInterval(-3_600), notes: "Bassinet", timeZoneID: "America/New_York")
+        let key = SyncKey(kind: .sleep, id: sleep.id)
+
+        try repository.save(sleep, modifiedAt: now)
+        guard let running = try source.content(for: key) else {
+            Issue.record("No content for the running sleep")
+            return
+        }
+        let stored = try target.apply([key: running])
+        #expect(try copies.runningSleeps() == [sleep])
+        #expect(try stored == source.items().mapValues(\.fingerprint))
+
+        sleep.endedAt = now
+        try repository.save(sleep, modifiedAt: now)
+        guard let ended = try source.content(for: key) else {
+            Issue.record("No content for the ended sleep")
+            return
+        }
+        _ = try target.apply([key: ended])
+        #expect(try copies.runningSleeps().isEmpty)
+        #expect(try copies.sleep(id: sleep.id) == sleep)
+
+        try target.delete([key])
+        #expect(try copies.sleep(id: sleep.id) == nil)
+    }
+
+    /// State saved by a build from before sleep existed asks for the sleep records it skipped, once.
+    @Test func anUpdatedPhoneAsksForTheRecordsItSkipped() {
+        var state = CloudSyncState()
+        #expect(state.skippedKinds == [.sleep])
+        state.syncedKinds = SyncRecordKind.allCases.map(\.rawValue)
+        #expect(state.skippedKinds.isEmpty)
+    }
+
     /// A pumping session logged as a total stays a total on the other phone, and editing it there
     /// into one with sides clears the mark.
     @Test func aTotalOnlyPumpCrossesWithItsMark() throws {

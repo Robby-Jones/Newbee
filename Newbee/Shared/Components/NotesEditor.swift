@@ -29,6 +29,10 @@ struct NotesEditor: View {
         String(localized: "Froze it"), String(localized: "In the fridge"), String(localized: "Low supply"),
         String(localized: "Engorged"), String(localized: "Sore"),
     ]
+    static let sleepTags = [
+        String(localized: "Crib"), String(localized: "Bassinet"), String(localized: "Contact nap"),
+        String(localized: "Stroller"), String(localized: "Car"),
+    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: NBSpacing.m) {

@@ -114,7 +114,10 @@ struct SystemNotificationClient: NotificationClient {
 
 /// Used under UI tests and in previews: never prompts, never schedules.
 struct NoNotificationClient: NotificationClient {
-    func permission() async -> NotificationPermission { .denied }
+    /// `true` for screenshots, so screens look as they do once notifications are allowed.
+    var looksAllowed = false
+
+    func permission() async -> NotificationPermission { looksAllowed ? .allowed : .denied }
     func requestPermission() async -> Bool { false }
     func replace(identifiers: [String], with notifications: [ScheduledNotification]) async {}
     func removeDelivered(where isOutdated: @escaping @Sendable (_ identifier: String, _ anchor: Date) -> Bool) async {}

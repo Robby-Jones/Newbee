@@ -107,6 +107,50 @@ final class ReviewScreenshots: ScreenshotTestCase {
         }
     }
 
+    /// The sleep timer: its row on Home awake and asleep, the edit sheet, History, the wake-up
+    /// reminder in Settings, and the Live Activity (`LiveActivityReviewGallery`).
+    @MainActor
+    func testSleepTimer() throws {
+        var app = launch(["-sleepReview", "awake"])
+        XCTAssertTrue(app.buttons["sleep.start"].firstMatch.waitForExistence(timeout: 15))
+        settle()
+        capture("sleep-home-awake")
+        app.terminate()
+
+        app = launch(["-sleepReview", "asleep"])
+        let timer = app.buttons["sleep.timer"].firstMatch
+        XCTAssertTrue(timer.waitForExistence(timeout: 15))
+        settle()
+        capture("sleep-home-asleep")
+        timer.tap()
+        XCTAssertTrue(app.switches["sleep.stillAsleep"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("sleep-edit")
+        app.buttons["Cancel"].firstMatch.tap()
+        let wake = app.buttons["sleep.wake"].firstMatch
+        XCTAssertTrue(wake.waitForExistence(timeout: 5))
+        wake.tap()
+        XCTAssertTrue(app.buttons["sleep.undo"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("sleep-home-woke-up")
+        app.tabBars.buttons["History"].tap()
+        settle()
+        capture("sleep-history")
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        app.openSettingsPage("settings.notificationsPage", title: "Notifications")
+        XCTAssertTrue(app.switches["settings.wakeUpToggle"].firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("sleep-settings")
+        app.terminate()
+
+        app = launch(["-liveActivityReview", "sleep"])
+        XCTAssertTrue(app.buttons["Woke up"].firstMatch.waitForExistence(timeout: 15))
+        settle()
+        capture("sleep-live-activity")
+        app.terminate()
+    }
+
     /// Discard top left on the timer and on the Feed saved summary, and its confirmation.
     @MainActor
     func testDiscardButtons() throws {

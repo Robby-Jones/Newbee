@@ -16,34 +16,42 @@ struct RootView: View {
     let bottleModel: BottleLogUIModel?
     /// Log Pumping sheet and its undo toast; `nil` in previews that don't need it.
     let pumpModel: PumpLogUIModel?
+    /// The sleep timer on Home, its sheet and its undo toast; `nil` in previews that don't need it.
+    let sleepModel: SleepUIModel?
 
     @State private var selection: TabID = .home
     /// Appearance (System / Light / Dark) from Settings.
     @Environment(AppPreferences.self) private var preferences: AppPreferences?
 
-    init(sessionModel: FeedingSessionUIModel? = nil, bottleModel: BottleLogUIModel? = nil, pumpModel: PumpLogUIModel? = nil) {
+    init(
+        sessionModel: FeedingSessionUIModel? = nil,
+        bottleModel: BottleLogUIModel? = nil,
+        pumpModel: PumpLogUIModel? = nil,
+        sleepModel: SleepUIModel? = nil
+    ) {
         self.sessionModel = sessionModel
         self.bottleModel = bottleModel
         self.pumpModel = pumpModel
+        self.sleepModel = sleepModel
     }
 
     var body: some View {
         // `.tabItem` + `.tag`; the iOS 18 `Tab` API is now available but not adopted yet.
         TabView(selection: $selection) {
             NavigationStack { DashboardView() }
-                .tabChrome(sessionModel, bottleModel, pumpModel)
+                .tabChrome(sessionModel, bottleModel, pumpModel, sleepModel)
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(TabID.home)
             NavigationStack { HistoryView() }
-                .tabChrome(sessionModel, bottleModel, pumpModel)
+                .tabChrome(sessionModel, bottleModel, pumpModel, sleepModel)
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
                 .tag(TabID.history)
             NavigationStack { InsightsView() }
-                .tabChrome(sessionModel, bottleModel, pumpModel)
+                .tabChrome(sessionModel, bottleModel, pumpModel, sleepModel)
                 .tabItem { Label("Insights", systemImage: "chart.bar") }
                 .tag(TabID.insights)
             NavigationStack { SettingsView() }
-                .tabChrome(sessionModel, bottleModel, pumpModel)
+                .tabChrome(sessionModel, bottleModel, pumpModel, sleepModel)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(TabID.settings)
         }
@@ -60,9 +68,11 @@ struct RootView: View {
         .environment(sessionModel)
         .environment(bottleModel)
         .environment(pumpModel)
+        .environment(sleepModel)
         .modifier(FeedingPresentation(model: sessionModel))
         .bottleLogPresentation(bottleModel)
         .pumpLogPresentation(pumpModel)
+        .sleepPresentation(sleepModel)
         .sharingNoticePresentation()
     }
 }
@@ -86,10 +96,13 @@ private extension View {
     /// Per-tab bottom chrome: the undo toasts float just above the Active Session Pill, which
     /// sits just above the tab bar. Hosting the toasts inside each tab (not over the whole
     /// TabView) keeps them from covering the tab bar for their 6 seconds.
-    func tabChrome(_ sessionModel: FeedingSessionUIModel?, _ bottleModel: BottleLogUIModel?, _ pumpModel: PumpLogUIModel?) -> some View {
+    func tabChrome(
+        _ sessionModel: FeedingSessionUIModel?, _ bottleModel: BottleLogUIModel?, _ pumpModel: PumpLogUIModel?, _ sleepModel: SleepUIModel?
+    ) -> some View {
         modifier(FeedingToastHost(model: sessionModel))
             .bottleToastHost(bottleModel)
             .pumpToastHost(pumpModel)
+            .sleepToastHost(sleepModel)
             .activeSessionPillInset(sessionModel)
     }
 }
@@ -150,7 +163,8 @@ struct StoreErrorView: View {
     RootView(
         sessionModel: FeedingSessionUIModel(controller: PreviewSessionController.idleFixture()),
         bottleModel: .preview(),
-        pumpModel: .preview()
+        pumpModel: .preview(),
+        sleepModel: .preview()
     )
         .modelContainer(try! PersistenceController.makeContainer(.inMemory))
 }

@@ -2,7 +2,7 @@ import Foundation
 import NewbeeKit
 import SwiftData
 
-/// The SwiftData store as sync sees it: feeds and the baby profile as payloads
+/// The SwiftData store as sync sees it: feeds, sleep and the baby profile as payloads
 /// (docs/ICLOUD_SYNC.md). `SyncCore` decides what moves; this only reads and writes.
 @MainActor
 final class SwiftDataSyncStore: SyncLocalStore {
@@ -34,6 +34,10 @@ final class SwiftDataSyncStore: SyncLocalStore {
             let payload = session.syncPayload
             items[payload.key] = SyncLocalItem(fingerprint: payload.fingerprint(), changedAt: session.modifiedAt)
         }
+        for sleep in try context.fetch(FetchDescriptor<SleepSession>()) {
+            let payload = sleep.syncPayload
+            items[payload.key] = SyncLocalItem(fingerprint: payload.fingerprint(), changedAt: sleep.modifiedAt)
+        }
         for baby in try context.fetch(FetchDescriptor<Baby>()) {
             let payload = baby.syncPayload
             items[payload.key] = SyncLocalItem(fingerprint: payload.fingerprint(attachment: baby.syncPhoto), changedAt: baby.createdAt)
@@ -54,6 +58,8 @@ final class SwiftDataSyncStore: SyncLocalStore {
             return nil
         case .feed:
             return try session(id: id)?.syncPayload.content()
+        case .sleep:
+            return try SleepSession.find(id, in: context)?.syncPayload.content()
         case .baby:
             guard let baby = try baby(id: id) else { return nil }
             return baby.syncPayload.content(attachment: baby.syncPhoto)
@@ -107,6 +113,19 @@ final class SwiftDataSyncStore: SyncLocalStore {
                     sessions.append(session)
                 }
             }
+            var sleeps: [SleepSession] = []
+            for (key, content) in contents where key.kind == .sleep {
+                guard let payload = SleepPayload.decode(content), payload.key == key else { continue }
+                let sleep: SleepSession
+                if let existing = try SleepSession.find(payload.id, in: context) {
+                    sleep = existing
+                } else {
+                    sleep = SleepSession(id: payload.id, startedAt: payload.startedAt)
+                    context.insert(sleep)
+                }
+                sleep.apply(payload)
+                sleeps.append(sleep)
+            }
             try context.save()
 
             var stored: [SyncKey: Int64] = [:]
@@ -121,6 +140,10 @@ final class SwiftDataSyncStore: SyncLocalStore {
             }
             for session in sessions {
                 let payload = session.syncPayload
+                stored[payload.key] = payload.fingerprint()
+            }
+            for sleep in sleeps {
+                let payload = sleep.syncPayload
                 stored[payload.key] = payload.fingerprint()
             }
             return stored
@@ -143,6 +166,10 @@ final class SwiftDataSyncStore: SyncLocalStore {
                     break
                 case .feed:
                     try session(id: id)?.deleteWithChildren(from: context)
+                case .sleep:
+                    if let sleep = try SleepSession.find(id, in: context) {
+                        context.delete(sleep)
+                    }
                 case .baby:
                     // Its feeds stay (the relationship nullifies) and join the remaining profile.
                     if let baby = try baby(id: id) {
@@ -205,6 +232,24 @@ extension Baby {
         if photo != nil || syncPhoto != nil {
             photoData = photo
         }
+    }
+}
+
+extension SleepSession {
+    var syncPayload: SleepPayload {
+        SleepPayload(
+            id: id, startedAt: startedAt, endedAt: endedAt, timeZoneID: timeZoneID, notes: notes,
+            createdAt: createdAt, modifiedAt: modifiedAt
+        )
+    }
+
+    func apply(_ payload: SleepPayload) {
+        startedAt = payload.startedAt
+        endedAt = payload.endedAt
+        timeZoneID = payload.timeZoneID
+        notes = payload.notes
+        createdAt = payload.createdAt
+        modifiedAt = payload.modifiedAt
     }
 }
 

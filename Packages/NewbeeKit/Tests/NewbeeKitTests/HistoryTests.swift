@@ -62,6 +62,8 @@ struct FeedEntryTests {
     @Test func toggleNeverLeavesTheFilterEmpty() {
         var filter = FeedFilter.all
         filter.toggle(.pump)
+        #expect(filter == [.breast, .bottle, .sleep])
+        filter.toggle(.sleep)
         #expect(filter == [.breast, .bottle])
         filter.toggle(.breast)
         #expect(filter == .bottle)
@@ -70,6 +72,7 @@ struct FeedEntryTests {
         filter.toggle(.pump)
         #expect(filter == [.bottle, .pump])
         filter.toggle(.breast)
+        filter.toggle(.sleep)
         #expect(filter.isAll)
     }
 }

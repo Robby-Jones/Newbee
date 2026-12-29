@@ -73,7 +73,8 @@ extension AppDependencies {
 
     /// Changes from another device arrived. `@Query` views update on their own; the rest is
     /// refreshed here: duplicate baby profiles, the photo, and the timer with its Live Activity
-    /// and reminders (another device may have started or ended a feed, or logged a bottle).
+    /// and reminders (another device may have started or ended a feed, or logged a bottle), and the
+    /// sleep timer with its own.
     func cloudSyncDidImport() async {
         // iOS often wakes the app in the background just to deliver these changes, and suspends
         // it again as soon as the fetch is done. Ask for a little time so the feed reminder moves
@@ -82,6 +83,7 @@ extension AppDependencies {
             mergeDuplicateBabies()
             babyPhoto.reload()
             await sessionManager.reload()
+            await sleepDidReload()
         }
     }
 

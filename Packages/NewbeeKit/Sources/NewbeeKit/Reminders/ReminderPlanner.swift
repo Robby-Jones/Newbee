@@ -129,11 +129,14 @@ public struct PlannedReminder: Sendable, Hashable {
         case feedDue
         /// "Still feeding? The timer has been on the left side for 45 min."
         case stillFeeding
+        /// "Time to wake up. Ella has been asleep for 2 h."
+        case wakeUp
     }
 
     public var kind: Kind
     public var fireDate: Date
-    /// What the interval was counted from (the last feed's start or end, or the segment's start).
+    /// What the interval was counted from (the last feed's start or end, the segment's start, or
+    /// when the baby fell asleep).
     public var anchor: Date
     /// The side running for `stillFeeding`; `nil` while paused or for `feedDue`.
     public var side: Side?
@@ -265,11 +268,13 @@ extension ReminderPlanner {
     ///   the reminder with its time set back to before it, a feed that arrived from the other
     ///   parent's phone, or a breastfeed now running.
     /// - **Still feeding?** once no breastfeed is running.
+    /// - **Time to wake up** once the baby is awake (`deliveredWakeUpIsOutdated`).
     public static func deliveredReminderIsOutdated(
         _ kind: PlannedReminder.Kind,
         anchor: Date,
         lastFeed: LastFeed?,
-        active: SessionSnapshot?
+        active: SessionSnapshot?,
+        sleeping: SleepEntry? = nil
     ) -> Bool {
         let running = active.flatMap { $0.status == .completed ? nil : $0 }
         switch kind {
@@ -279,6 +284,8 @@ extension ReminderPlanner {
             return newest > anchor
         case .stillFeeding:
             return running == nil
+        case .wakeUp:
+            return deliveredWakeUpIsOutdated(anchor: anchor, running: sleeping)
         }
     }
 }

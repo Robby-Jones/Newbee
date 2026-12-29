@@ -87,6 +87,10 @@ it, in three parts:
 - **Tests, previews and unsigned builds never touch iCloud.** CloudKit stops an app that uses it
   without the entitlement, so `AppConfiguration.cloudKitContainerID` is `nil` under unit and UI
   tests, and the CI test builds set `NEWBEE_CLOUDKIT_CONTAINER` empty.
+- **A new kind of record** (`Sleep`, added after the first sync builds) is skipped by a phone still
+  on an older build, and CloudKit never hands it to that phone's engine again. After the update
+  the phone looks those records up once with a query (`CloudSyncEngine.fetchSkippedKinds`,
+  `CloudSyncState.syncedKinds`).
 - **If a record can't be sent** (the schema isn't deployed yet, iCloud storage is full),
   Settings → iCloud says why, the feed stays on the phone, and Newbee tries again: after 30
   seconds, then less often, and every time the app is opened.
@@ -140,7 +144,7 @@ production only accepts record types and fields that were deployed to it from de
 normally create the development schema by running a debug build from Xcode. Newbee is built by CI
 instead, so the schema is a file:
 
-- `cloudkit/schema.ckdb` declares the record types sync writes: `Baby`, `Feed` and `NightShift`.
+- `cloudkit/schema.ckdb` declares the record types sync writes: `Baby`, `Feed`, `NightShift` and `Sleep`.
   Each has the same few fields: the item as JSON in `payload`, `changedAt`, and the payload
   format `v` (`CloudRecordCoding`). **New properties go inside the JSON, so they don't need a
   schema change.** Only a new kind of record does.

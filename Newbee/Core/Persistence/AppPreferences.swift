@@ -28,6 +28,8 @@ final class AppPreferences {
         static let quietEnd = "reminder.quietEnd"
         static let stillFeedingEnabled = "stillFeeding.enabled"
         static let stillFeedingMinutes = "stillFeeding.minutes"
+        static let wakeUpEnabled = "wakeUp.enabled"
+        static let wakeUpMinutes = "wakeUp.minutes"
         static let appearance = "appearance"
         /// Not synced and not reset: each parent picks their own theme on their own phone.
         static let colorTheme = "colorTheme"
@@ -45,7 +47,7 @@ final class AppPreferences {
         static let synced: Set<String> = [
             volumeUnit, bottlePresets, pumpVolumeUnit, pumpPresets, pumpTotalOnly, pumpTotalPresets, lastBottleContents, reminderEnabled,
             reminderIntervalMinutes,
-            reminderBasis, quietStart, quietEnd, stillFeedingEnabled, stillFeedingMinutes, appearance,
+            reminderBasis, quietStart, quietEnd, stillFeedingEnabled, stillFeedingMinutes, wakeUpEnabled, wakeUpMinutes, appearance,
             // Not `nightShiftAlarm`: alarms need iOS 26 and a permission, both per device.
             nightShiftMorningMinute, startingSideMode, startingSideSwitchFrom,
         ]
@@ -55,7 +57,7 @@ final class AppPreferences {
         static let resettable = [
             volumeUnit, bottlePresets, pumpVolumeUnit, pumpPresets, pumpTotalOnly, pumpTotalPresets, lastBottleContents, reminderEnabled,
             reminderIntervalMinutes, reminderBasis,
-            quietStart, quietEnd, stillFeedingEnabled, stillFeedingMinutes, nightShiftMorningMinute, nightShiftAlarm,
+            quietStart, quietEnd, stillFeedingEnabled, stillFeedingMinutes, wakeUpEnabled, wakeUpMinutes, nightShiftMorningMinute, nightShiftAlarm,
             startingSideMode, startingSideSwitchFrom,
         ]
     }
@@ -160,6 +162,17 @@ final class AppPreferences {
         didSet { save(reminders) }
     }
 
+    /// "Time to wake up", a set time after the baby fell asleep.
+    var wakeUpReminder: WakeUpReminderSettings {
+        didSet {
+            store(wakeUpReminder.isEnabled, forKey: Key.wakeUpEnabled)
+            store(Int(wakeUpReminder.interval / 60), forKey: Key.wakeUpMinutes)
+        }
+    }
+
+    /// Whether anything on the Notifications page is switched on.
+    var needsNotifications: Bool { reminders.needsNotifications || wakeUpReminder.isEnabled }
+
     /// Which breast to suggest for the next feed (Settings → Breastfeeding).
     var startingSide: StartingSideSuggestion {
         didSet {
@@ -232,6 +245,7 @@ final class AppPreferences {
         pumpTotalPresetsML = defaults.array(forKey: Key.pumpTotalPresets) as? [Double]
         lastBottleContents = defaults.string(forKey: Key.lastBottleContents).flatMap(BottleContents.init(rawValue:))
         reminders = Self.loadReminders(defaults)
+        wakeUpReminder = Self.loadWakeUpReminder(defaults)
         startingSide = Self.loadStartingSide(defaults)
         nightShiftMorningMinute = Self.loadMorningMinute(defaults)
         nightShiftAlarm = defaults.bool(forKey: Key.nightShiftAlarm)
@@ -255,6 +269,7 @@ final class AppPreferences {
         pumpTotalPresetsML = nil
         lastBottleContents = nil
         reminders = Self.loadReminders(defaults)
+        wakeUpReminder = Self.loadWakeUpReminder(defaults)
         startingSide = Self.loadStartingSide(defaults)
         nightShiftMorningMinute = Self.loadMorningMinute(defaults)
         nightShiftAlarm = false
@@ -299,6 +314,15 @@ final class AppPreferences {
         }
         if let minutes = defaults.object(forKey: Key.stillFeedingMinutes) as? Int, minutes > 0 {
             settings.stillFeedingThreshold = TimeInterval(minutes * 60)
+        }
+        return settings
+    }
+
+    private static func loadWakeUpReminder(_ defaults: UserDefaults) -> WakeUpReminderSettings {
+        var settings = WakeUpReminderSettings()
+        settings.isEnabled = defaults.bool(forKey: Key.wakeUpEnabled)
+        if let minutes = defaults.object(forKey: Key.wakeUpMinutes) as? Int, minutes > 0 {
+            settings.interval = TimeInterval(minutes * 60)
         }
         return settings
     }
@@ -415,6 +439,7 @@ final class AppPreferences {
         pumpTotalPresetsML = defaults.array(forKey: Key.pumpTotalPresets) as? [Double]
         lastBottleContents = defaults.string(forKey: Key.lastBottleContents).flatMap(BottleContents.init(rawValue:))
         reminders = Self.loadReminders(defaults)
+        wakeUpReminder = Self.loadWakeUpReminder(defaults)
         startingSide = Self.loadStartingSide(defaults)
         nightShiftMorningMinute = Self.loadMorningMinute(defaults)
         appearance = defaults.string(forKey: Key.appearance).flatMap(Appearance.init(rawValue:)) ?? .system

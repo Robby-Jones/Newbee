@@ -41,6 +41,9 @@ struct ActivityPalette: Sendable {
     /// End.
     var destructiveInk: Color
 
+    /// The moon and "Woke up" on the sleep activity, with `onFill` on them: at least 7:1.
+    var sleep: Color { Color(rgb: colorScheme == .dark ? 0x9CC0F0 : 0x86B2EA) }
+
     func sideInk(_ side: Side) -> Color {
         side == .left ? leftInk : rightInk
     }

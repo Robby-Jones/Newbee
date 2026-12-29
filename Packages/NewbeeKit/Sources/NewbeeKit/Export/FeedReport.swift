@@ -181,6 +181,8 @@ public struct FeedReport: Sendable, Hashable {
                 case .pump(let entry):
                     day.pumpCount += 1
                     day.pumpML += entry.totalML
+                case .sleep:
+                    break // The report covers feeds and pumping only.
                 }
             }
             days.append(day)

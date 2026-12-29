@@ -5,17 +5,19 @@ import SwiftUI
 
 /// Home (docs/UX_SPEC.md §3.2), laid out like the home screens of popular baby trackers: who
 /// the baby is, how long since the last feed, three big round buttons (Breastfeed, Bottle,
-/// Pumping), today's totals and the latest entries. Answers the 3 a.m. questions in
+/// Pumping), the sleep timer, today's totals and the latest entries. Answers the 3 a.m. questions in
 /// one glance; everything older lives in History and Insights.
 struct DashboardView: View {
     @Environment(FeedingSessionUIModel.self) private var sessionModel: FeedingSessionUIModel?
     @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
     @Environment(PumpLogUIModel.self) private var pumpModel: PumpLogUIModel?
+    @Environment(SleepUIModel.self) private var sleepModel: SleepUIModel?
     @Environment(NightShiftModel.self) private var nightShift: NightShiftModel?
     /// Enough recent feeds for "today" and the rolling 24 hours, even on a very busy day.
     @Query(FeedingSession.completedFeeds(limit: 80)) private var recent: [FeedingSession]
     /// The latest pumping sessions for Recent, with a few spare in case some start in the future.
     @Query(FeedingSession.completedPumps(limit: HistoryTimeline.recentLimit + 5)) private var recentPumps: [FeedingSession]
+    @Query(SleepSession.finished(limit: HistoryTimeline.recentLimit + 5)) private var recentSleeps: [SleepSession]
     @Query(sort: \Baby.createdAt) private var babies: [Baby]
     /// The breastfeed open in the edit sheet, from a tap in Recent.
     @State private var editing: SessionSnapshot?
@@ -37,6 +39,9 @@ struct DashboardView: View {
                         LastFeedCard(summary: summary, now: now)
                     }
                     QuickActions(now: now)
+                    if let sleepModel {
+                        SleepTimerRow(model: sleepModel, now: now)
+                    }
                     TodaySection(summary: summary)
                     // Below the buttons, so they never move under a thumb at 3 a.m., and below
                     // Today so the day's numbers stay in the same place.
@@ -47,6 +52,7 @@ struct DashboardView: View {
                         items: HistoryTimeline.recent(
                             feeds: entries,
                             pumps: recentPumps.compactMap(\.pumpEntry),
+                            sleeps: recentSleeps.map(\.sleepEntry),
                             now: now
                         ),
                         canEdit: canEdit,
@@ -66,17 +72,21 @@ struct DashboardView: View {
     private func canEdit(_ item: HistoryItem) -> Bool {
         switch item {
         case .pump: pumpModel != nil
+        case .sleep: sleepModel != nil
         case .feed(let row): row.entry.kind == .bottle ? bottleModel != nil : sessionModel != nil
         }
     }
 
-    /// The same edit sheets as History: bottles through the bottle log, pumping through the
-    /// pump log, breastfeeds here.
+    /// The same edit sheets as History: bottles, pumping and sleep through their own models,
+    /// breastfeeds here.
     private func edit(_ item: HistoryItem) {
         let entry: FeedEntry
         switch item {
         case .pump(let pump):
             pumpModel?.presentEdit(sessionID: pump.id)
+            return
+        case .sleep(let sleep):
+            sleepModel?.presentEdit(id: sleep.id)
             return
         case .feed(let row):
             entry = row.entry
@@ -468,7 +478,7 @@ private struct TodaySection: View {
     }
 }
 
-/// The latest five entries (breastfeeds, bottles and pumping), with their notes. Tap one to
+/// The latest five entries (breastfeeds, bottles, pumping and sleep), with their notes. Tap one to
 /// edit it. Everything older is in History.
 private struct RecentSection: View {
     let items: [HistoryItem]
@@ -492,6 +502,7 @@ private struct RecentSection: View {
                                     switch item {
                                     case .feed(let row): FeedRow(row: row)
                                     case .pump(let entry): PumpRow(entry: entry)
+                                    case .sleep(let entry): SleepRow(entry: entry)
                                     }
                                 }
                                 .padding(.horizontal, NBSpacing.l)
@@ -517,6 +528,7 @@ private struct RecentSection: View {
         .environment(FeedingSessionUIModel(controller: PreviewSessionController.idleFixture()))
         .environment(BottleLogUIModel.preview())
         .environment(PumpLogUIModel.preview())
+        .environment(SleepUIModel.preview())
 }
 
 #Preview("Empty") {

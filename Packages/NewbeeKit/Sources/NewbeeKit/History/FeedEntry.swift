@@ -98,7 +98,7 @@ public struct BottleSummary: Sendable, Hashable {
     }
 }
 
-/// History filter: any combination of breastfeeds, bottles and pumping sessions.
+/// History filter: any combination of breastfeeds, bottles, pumping sessions and sleep.
 ///
 /// `.all` is every kind. An empty filter shows nothing; the History menu never leaves it empty.
 public struct FeedFilter: OptionSet, Sendable, Hashable {
@@ -112,10 +112,12 @@ public struct FeedFilter: OptionSet, Sendable, Hashable {
     public static let bottle = FeedFilter(rawValue: 1 << 1)
     /// Pumping sessions. They aren't feeds, so no `FeedEntry` matches this kind.
     public static let pump = FeedFilter(rawValue: 1 << 2)
-    public static let all: FeedFilter = [.breast, .bottle, .pump]
+    /// Finished sleep. Not a feed either.
+    public static let sleep = FeedFilter(rawValue: 1 << 3)
+    public static let all: FeedFilter = [.breast, .bottle, .pump, .sleep]
 
     /// Each single kind, in menu order.
-    public static let kinds: [FeedFilter] = [.breast, .bottle, .pump]
+    public static let kinds: [FeedFilter] = [.breast, .bottle, .pump, .sleep]
 
     public var isAll: Bool { isSuperset(of: .all) }
 

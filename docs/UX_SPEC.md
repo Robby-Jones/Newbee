@@ -145,9 +145,16 @@ Skip (steps 1 and 2) and Start tracking both save whatever was entered. Shown on
 name and age at the top; a centered **Time since last feed** card ("2 h 14 min", "Breast · L 12 min · R 9 min ·
 9:41 PM"); three big round buttons **Left / Right / Bottle**, each captioned with when it was last
 used ("2 h ago"), the suggested side filled and tagged "Suggested"; Today's totals in one compact
-card; and the five most recent entries (breastfeeds, bottles and pumping) with their notes, each opening its edit sheet on tap. While a feed runs, the Time since last feed card
+card; and the five most recent entries (breastfeeds, bottles, pumping and sleep) with their notes, each opening its edit sheet on tap. While a feed runs, the Time since last feed card
 becomes the live feed card and Left/Right open the timer instead of switching sides. The sketch
 below is the earlier layout.
+
+**Sleep timer** (2026-12-29): one row under the round buttons (`SleepTimerRow`), which keep their
+place. Awake it reads "Sleep", "Awake 1 h 20 min" and Start, and the whole row is the button.
+Asleep it turns into the running timer in the same spot: "Asleep 42:18", "Reminder at 11:07 PM"
+(or "Since 9:07 PM" with the reminder off, "Time to wake up" once it's due) and Woke up. Tapping
+the time opens the edit sheet, to move a start pressed late. Start and Woke up share a spot, so
+the second tap of a double tap is ignored. Both offer undo.
 
 ```
 Good evening                                   ⚙︎
@@ -247,8 +254,9 @@ day opens it in Day, like Apple Calendar. The old day card under the calendar an
 - Vertical timeline grouped by day (sticky headers "Today", "Yesterday", "Tue 4 Nov").
 - `FeedRow`: time column, colored rail, icon, title ("Breast · 21 min" / "Bottle · 90 mL formula"), `SegmentBar` for L/R, note preview, **gap label** between rows ("2 h 40 m later") so intervals are visible at a glance.
 - **List | Calendar** switch at the top (Calendar is §3.5).
-- Filter menu in the toolbar: All feeds, plus Breastfeeds · Bottles · Pumping toggles that combine (at least one stays on); the menu stays open while toggling and its icon fills when a filter is on.
+- Filter menu in the toolbar: Everything, plus Breastfeeds · Bottles · Pumping · Sleep toggles that combine (at least one stays on); the menu stays open while toggling and its icon fills when a filter is on.
   Picking a date is done in Calendar mode.
+- Finished sleep is in the list ("Nap · 45 min", "Woke up at 1:50 PM"; `SleepRow`), not in the calendar, Insights or the PDF report.
 - Swipe actions: Edit, Delete (confirmation + undo). Tap opens Edit.
 - Rows with `needsReview` show a small amber "Review" badge.
 - **Empty:** illustration + "Your feeds will appear here".
@@ -288,7 +296,7 @@ today and week totals on Home and in Insights, gaps between feeds in History, ma
 History's **+**, and export in Settings.
 
 ### 3.10 Settings
-Baby profile · **iCloud** row (value: sync status), opening its own page (**Sync with iCloud** switch, off on a fresh install; sync status once on) · Sharing (one row, see below) · On-Call Shift (Ring as alarm on iOS 26; shared logs only) · Bottle and pumping (a unit for each, shown everywhere including past entries, and each one's presets in a dropdown) · **Notifications** row (value: On/Off), opening its own page (feeding reminder: enable, interval, basis start/end, quiet hours, "still feeding?" threshold) · Live Activities status + dismissal policy · Interval definition · **Appearance** row (value: the color theme), opening its own page (system/light/dark, Color, Live Activity, App icon) · **Your data** row, opening its own page like iOS Settings (export, how backup works, **Import from Huckleberry**, **Remove imported data** (shown only when something was imported; simple alert), **Delete all data** with typed confirmation) · **About** row, opening its own page (version, privacy, disclaimer, links).
+Baby profile · **iCloud** row (value: sync status), opening its own page (**Sync with iCloud** switch, off on a fresh install; sync status once on) · Sharing (one row, see below) · On-Call Shift (Ring as alarm on iOS 26; shared logs only) · Bottle and pumping (a unit for each, shown everywhere including past entries, and each one's presets in a dropdown) · **Notifications** row (value: On/Off), opening its own page (feeding reminder: enable, interval, basis start/end, quiet hours, "still feeding?" threshold, wake-up reminder: enable, remind after 30 min to 5 h of sleep, not held by quiet hours) · Live Activities status + dismissal policy · Interval definition · **Appearance** row (value: the color theme), opening its own page (system/light/dark, Color, Live Activity, App icon) · **Your data** row, opening its own page like iOS Settings (export, how backup works, **Import from Huckleberry**, **Remove imported data** (shown only when something was imported; simple alert), **Delete all data** with typed confirmation) · **About** row, opening its own page (version, privacy, disclaimer, links).
 
 **Pages.** iCloud, Notifications and Appearance are single rows with the current value on the right, each opening its own page (`SettingsPage`). A color theme change redraws every screen in place (the themed tokens observe `NBTheme.current`), so open pages and scroll positions stay put.
 

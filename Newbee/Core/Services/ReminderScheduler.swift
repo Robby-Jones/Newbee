@@ -21,6 +21,7 @@ final class ReminderScheduler: ReminderScheduling {
     @ObservationIgnored private let preferences: AppPreferences
     @ObservationIgnored private let feedingRepository: any FeedingRepository
     @ObservationIgnored private let bottleRepository: any BottleRepository
+    @ObservationIgnored private let sleepRepository: any SleepRepository
     @ObservationIgnored private let client: any NotificationClient
     @ObservationIgnored private let clock: any AppClock
     @ObservationIgnored private let planner: ReminderPlanner
@@ -30,6 +31,8 @@ final class ReminderScheduler: ReminderScheduling {
 
     /// Tonight's shift, if there is one (docs/NIGHT_SHIFT.md). Set once at launch.
     @ObservationIgnored var nightShift: (@MainActor () -> NightShiftReminderContext)?
+    /// The baby's name, for "Ella has been asleep for 2 h". Empty when there is none.
+    @ObservationIgnored var babyName: @MainActor () -> String = { "" }
 
     /// The "While you slept" notification, on the phone of the parent who isn't on duty.
     static let nightSummaryIdentifier = "newbee.nightShift.summary"
@@ -38,6 +41,7 @@ final class ReminderScheduler: ReminderScheduling {
         preferences: AppPreferences,
         feedingRepository: any FeedingRepository,
         bottleRepository: any BottleRepository,
+        sleepRepository: any SleepRepository,
         client: any NotificationClient,
         clock: any AppClock,
         planner: ReminderPlanner = ReminderPlanner(),
@@ -47,6 +51,7 @@ final class ReminderScheduler: ReminderScheduling {
         self.preferences = preferences
         self.feedingRepository = feedingRepository
         self.bottleRepository = bottleRepository
+        self.sleepRepository = sleepRepository
         self.client = client
         self.clock = clock
         self.planner = planner
@@ -59,6 +64,15 @@ final class ReminderScheduler: ReminderScheduling {
     func feedingDataDidChange(activeSession: SessionSnapshot?, lastCompletedSession: SessionSnapshot?) async {
         // The store already holds these; `reschedule` reads it so bottles count too.
         await reschedule()
+    }
+
+    /// When `sleep`'s wake-up reminder is due, in the past or future, for Home and the Live
+    /// Activity. `nil` when it won't fire: switched off, notifications not allowed, or this parent
+    /// is off duty then.
+    func wakeUpTime(for sleep: SleepEntry) -> Date? {
+        guard permission == .allowed, let fire = preferences.wakeUpReminder.fireDate(for: sleep) else { return nil }
+        if case .offDuty(let until) = nightShift?().duty, fire < until { return nil }
+        return fire
     }
 
     // MARK: - Commands
@@ -105,14 +119,15 @@ final class ReminderScheduler: ReminderScheduling {
         let lastBreast = (try? feedingRepository.recentCompletedSessions(limit: 1))?.first
         let lastBottle = (try? bottleRepository.recentBottles(limit: 1))?.first
         let lastFeed = LastFeed.latest(breast: lastBreast, bottle: lastBottle)
+        let sleeping = (try? sleepRepository.runningSleeps())?.first
         // A reminder that already fired comes off the Lock Screen once it's out of date, e.g. a
         // bottle logged after "It's been 3 h", with its time set back to before it.
         await client.removeDelivered { identifier, anchor in
             guard let kind = PlannedReminder.kind(forIdentifier: identifier) else { return false }
-            return ReminderPlanner.deliveredReminderIsOutdated(kind, anchor: anchor, lastFeed: lastFeed, active: active)
+            return ReminderPlanner.deliveredReminderIsOutdated(kind, anchor: anchor, lastFeed: lastFeed, active: active, sleeping: sleeping)
         }
         let night = nightShift?() ?? NightShiftReminderContext()
-        let plan = permission == .allowed
+        var plan = permission == .allowed
             ? planner.plan(
                 settings: preferences.reminders,
                 lastFeed: lastFeed,
@@ -123,8 +138,15 @@ final class ReminderScheduler: ReminderScheduling {
                 now: now
             )
             : []
+        if permission == .allowed,
+           let wakeUp = planner.wakeUp(settings: preferences.wakeUpReminder, running: sleeping, duty: night.duty, now: now) {
+            plan.append(wakeUp)
+        }
         let settings = preferences.reminders
-        var notifications = plan.map { Self.notification(for: $0, basis: settings.basis, interval: settings.interval) }
+        let name = babyName()
+        var notifications = plan.map {
+            Self.notification(for: $0, basis: settings.basis, interval: settings.interval, babyName: name)
+        }
 
         // On duty with "Ring as alarm": the reminder rings as an alarm instead. If the alarm
         // can't be set (not allowed, older iOS), it stays a notification.
@@ -147,7 +169,9 @@ final class ReminderScheduler: ReminderScheduling {
     // MARK: - Wording
 
     /// Calm, non-prescriptive wording (docs/PRD.md: "Not medical advice").
-    static func notification(for reminder: PlannedReminder, basis: ReminderSettings.Basis, interval: TimeInterval) -> ScheduledNotification {
+    static func notification(
+        for reminder: PlannedReminder, basis: ReminderSettings.Basis, interval: TimeInterval, babyName: String = ""
+    ) -> ScheduledNotification {
         let time = reminder.anchor.formatted(date: .omitted, time: .shortened)
         let title: String
         let body: String
@@ -169,6 +193,12 @@ final class ReminderScheduler: ReminderScheduling {
             } else {
                 body = String(localized: "The feed has been paused for \(elapsed). Open Newbee to end it or keep going.")
             }
+        case .wakeUp:
+            title = String(localized: "Time to wake up")
+            let elapsed = DurationText.short(reminder.fireDate.timeIntervalSince(reminder.anchor))
+            body = babyName.isEmpty
+                ? String(localized: "Your baby has been asleep for \(elapsed), since \(time).")
+                : String(localized: "\(babyName) has been asleep for \(elapsed), since \(time).")
         }
         return ScheduledNotification(
             identifier: reminder.identifier, title: title, body: body, fireDate: reminder.fireDate, anchor: reminder.anchor

@@ -3,9 +3,8 @@ import NewbeeShared
 import SwiftData
 import SwiftUI
 
-/// Every finished feed, breast and bottle (docs/UX_SPEC.md §3.6), plus pumping sessions, as a
-/// day-grouped list or a
-/// month calendar (§3.5). One place for looking back, like the history screens in Huckleberry
+/// Every finished feed, breast and bottle (docs/UX_SPEC.md §3.6), plus pumping sessions and
+/// sleep, as a day-grouped list or a month calendar of feeds (§3.5). One place for looking back, like the history screens in Huckleberry
 /// and Apple Fitness.
 ///
 /// In the list: tap or swipe right to edit, swipe left to delete (with confirmation and undo),
@@ -18,8 +17,10 @@ struct HistoryView: View {
     @Environment(FeedingSessionUIModel.self) private var model: FeedingSessionUIModel?
     @Environment(BottleLogUIModel.self) private var bottleModel: BottleLogUIModel?
     @Environment(PumpLogUIModel.self) private var pumpModel: PumpLogUIModel?
+    @Environment(SleepUIModel.self) private var sleepModel: SleepUIModel?
     @Query(FeedingSession.completedFeeds()) private var sessions: [FeedingSession]
     @Query(FeedingSession.completedPumps()) private var pumpSessions: [FeedingSession]
+    @Query(SleepSession.finished()) private var sleepSessions: [SleepSession]
 
     @State private var mode: Mode = .list
     @State private var filter: FeedFilter = .all
@@ -73,6 +74,7 @@ struct HistoryView: View {
         let days = HistoryTimeline.days(
             feeds: sessions.compactMap(\.feedEntry),
             pumps: pumpSessions.compactMap(\.pumpEntry),
+            sleeps: sleepSessions.map(\.sleepEntry),
             filter: filter
         )
         return List {
@@ -109,6 +111,7 @@ struct HistoryView: View {
             switch item {
             case .feed(let row): FeedRow(row: row)
             case .pump(let entry): PumpRow(entry: entry)
+            case .sleep(let entry): SleepRow(entry: entry)
             }
         }
         .buttonStyle(.plain)
@@ -134,13 +137,17 @@ struct HistoryView: View {
     private func canEdit(_ item: HistoryItem) -> Bool {
         switch item {
         case .pump: pumpModel != nil
+        case .sleep: sleepModel != nil
         case .feed(let row): row.entry.kind == .bottle ? bottleModel != nil : model != nil
         }
     }
 
     private func deleteTitle(_ item: HistoryItem) -> String {
-        if case .pump = item { return String(localized: "Delete this pumping session?") }
-        return String(localized: "Delete this feed?")
+        switch item {
+        case .pump: String(localized: "Delete this pumping session?")
+        case .sleep: String(localized: "Delete this sleep?")
+        case .feed: String(localized: "Delete this feed?")
+        }
     }
 
     private func edit(_ item: HistoryItem) {
@@ -148,6 +155,9 @@ struct HistoryView: View {
         switch item {
         case .pump(let pump):
             pumpModel?.presentEdit(sessionID: pump.id)
+            return
+        case .sleep(let sleep):
+            sleepModel?.presentEdit(id: sleep.id)
             return
         case .feed(let row):
             entry = row.entry
@@ -161,12 +171,15 @@ struct HistoryView: View {
     }
 
     /// Breastfeeds go through the session manager (keeps "last side" right); bottles through
-    /// the bottle log; pumping through the pump log. All offer undo.
+    /// the bottle log; pumping and sleep through theirs. All offer undo.
     private func delete(_ item: HistoryItem) {
         let entry: FeedEntry
         switch item {
         case .pump(let pump):
             pumpModel?.delete(id: pump.id)
+            return
+        case .sleep(let sleep):
+            sleepModel?.delete(id: sleep.id)
             return
         case .feed(let row):
             entry = row.entry
@@ -200,9 +213,9 @@ struct HistoryView: View {
                         filter = .all
                     } label: {
                         if filter.isAll {
-                            Label("All feeds", systemImage: "checkmark")
+                            Label("Everything", systemImage: "checkmark")
                         } else {
-                            Label("All feeds", systemImage: "list.bullet")
+                            Label("Everything", systemImage: "list.bullet")
                         }
                     }
                     .accessibilityIdentifier("history.filter.all")
@@ -215,7 +228,7 @@ struct HistoryView: View {
                                 Label {
                                     Text(Self.filterTitle(kind))
                                 } icon: {
-                                    Image(feedGlyph: Self.filterGlyph(kind))
+                                    Self.filterIcon(kind)
                                 }
                             }
                             // The last kind left can't be turned off.
@@ -232,7 +245,7 @@ struct HistoryView: View {
                 .accessibilityIdentifier("history.filter")
             }
         }
-        if model != nil || bottleModel != nil || pumpModel != nil {
+        if model != nil || bottleModel != nil || pumpModel != nil || sleepModel != nil {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if model != nil {
@@ -250,6 +263,10 @@ struct HistoryView: View {
                             Label { Text("Pumping") } icon: { Image(feedGlyph: .pumping) }
                         }
                     }
+                    // The calendar shows feeds only, so a sleep added there wouldn't appear.
+                    if let sleepModel, mode == .list {
+                        Button("Sleep", systemImage: SleepText.symbol) { sleepModel.presentNew() }
+                    }
                 } label: {
                     Label("Add feed", systemImage: "plus")
                 }
@@ -264,17 +281,17 @@ struct HistoryView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if sessions.isEmpty && pumpSessions.isEmpty {
+        if sessions.isEmpty && pumpSessions.isEmpty && sleepSessions.isEmpty {
             ContentUnavailableView(
                 "Your feeds will appear here",
                 systemImage: "list.bullet",
-                description: Text("Finished breastfeeds, bottles and pumping sessions show up in this timeline, newest first.")
+                description: Text("Finished breastfeeds, bottles, pumping sessions and sleep show up in this timeline, newest first.")
             )
         } else {
             ContentUnavailableView(
                 emptyFilterTitle,
                 systemImage: "line.3.horizontal.decrease.circle",
-                description: Text("Choose All feeds in the filter menu to see every feed.")
+                description: Text("Choose Everything in the filter menu to see every entry.")
             )
         }
     }
@@ -285,6 +302,7 @@ extension HistoryView {
         switch filter {
         case .bottle: "No bottle feeds yet"
         case .pump: "No pumping sessions yet"
+        case .sleep: "No sleep yet"
         case .breast: "No breastfeeds yet"
         default: "Nothing matches this filter yet"
         }
@@ -294,15 +312,17 @@ extension HistoryView {
         switch kind {
         case .breast: "Breastfeeds"
         case .bottle: "Bottles"
+        case .sleep: "Sleep"
         default: "Pumping"
         }
     }
 
-    fileprivate static func filterGlyph(_ kind: FeedFilter) -> FeedGlyph {
+    fileprivate static func filterIcon(_ kind: FeedFilter) -> Image {
         switch kind {
-        case .breast: .breastfeed
-        case .bottle: .bottle
-        default: .pumping
+        case .breast: Image(feedGlyph: .breastfeed)
+        case .bottle: Image(feedGlyph: .bottle)
+        case .sleep: Image(systemName: SleepText.symbol)
+        default: Image(feedGlyph: .pumping)
         }
     }
 }
@@ -328,6 +348,7 @@ private enum EditTarget: Identifiable {
         .environment(FeedingSessionUIModel(controller: PreviewSessionController.idleFixture()))
         .environment(BottleLogUIModel.preview())
         .environment(PumpLogUIModel.preview())
+        .environment(SleepUIModel.preview())
 }
 
 #Preview("Empty") {
