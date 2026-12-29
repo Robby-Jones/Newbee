@@ -3,7 +3,7 @@
 // Upload it with the "CloudKit schema" workflow, then deploy it to production in CloudKit Console.
 // Fields can never be removed from production, so only ever add to this file.
 //
-// Baby, Feed and NightShift are what Newbee syncs (Newbee/Core/Sync/CloudRecordCoding.swift).
+// Baby, Feed, NightShift and Sleep are what Newbee syncs (Newbee/Core/Sync/CloudRecordCoding.swift).
 // Each holds the item as JSON in `payload`, so new properties never need a schema change.
 // CloudKitSchemaTests checks this file against the code.
 //
@@ -61,6 +61,21 @@ DEFINE SCHEMA
     );
 
     RECORD TYPE NightShift (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        changedAt       TIMESTAMP QUERYABLE SORTABLE,
+        payload         BYTES,
+        v               INT64,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Sleep (
         "___createTime" TIMESTAMP,
         "___createdBy"  REFERENCE,
         "___etag"       STRING,

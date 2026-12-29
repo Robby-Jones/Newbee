@@ -335,3 +335,14 @@ The widget extension also hosts the Home Screen widget (`FeedingHomeWidget`, sma
 - **Tap.** The whole widget is one `widgetURL`: `newbee://timer` during a feed, else `newbee://home` (`RootView.handleLink`).
 - **No buttons, no medium size.** A first build had a medium size with Left / Right / End as background `LiveActivityIntent`s. On Robby's iPhone (2026-12-06) each tap took 3 to 4 seconds to show, even with `perform()` returning right after the save and optimistic toggles: WidgetKit redraws only after iOS has woken the app's process and the intent returns, and a widget-extension intent can't reach the store or `Activity.activities`. Robby then dropped the medium size and kept the small glance. The manager still reports each change to `HomeWidgetSync` synchronously (`feedsWillSync`), so the widget is current by the time the parent goes back to the Home Screen.
 - **Review screenshots.** `-liveActivityReview homeWidgetLight | homeWidgetDark | homeWidgetThemes`, captured by `ReviewScreenshots.testHomeScreenWidget`.
+
+## 11. Sleep timer
+
+The sleep timer has a Live Activity of its own (`SleepLiveActivity`, `SleepActivityAttributes`), so the time since the last feed stays on the Lock Screen while the baby sleeps.
+
+- **Content.** Only dates: when the baby fell asleep, when the wake-up reminder is due, and the card's color. The timer is `Text(timerInterval:)`, so nothing is pushed while it runs. The Lock Screen, the expanded island and the small CarPlay / Watch layout are in `SleepActivityView.swift`, shared with the app for review screenshots.
+- **"Time to wake up".** The content's stale date is the reminder time, so iOS redraws the card then without the app running. The notification itself is `ReminderPlanner.wakeUp`.
+- **Which one the Dynamic Island shows.** iOS shows the activity with the highest `relevanceScore`, or the one started first when none has a score. `LiveActivityRelevance`: a running feed (100), then sleep (75), then time since the last feed (50). The Lock Screen shows all of them, in that order.
+- **Keeping it in step.** `SleepActivityCoordinator.sync()` compares the activities iOS holds with the running sleep (`SleepActivityPlanner`, pure and tested) after every change to the timer, its reminder or the colors, and each time the app comes forward. That last one covers a sleep the other parent started (iOS starts activities only while the app is open) and one past the 8-hour limit. One the parent swiped away stays away until Settings → Refresh Live Activity.
+- **Woke up.** `WakeUpIntent` performs in the app's process through `SleepActivityIntentRouter`, saves the sleep, clears the reminder and the activity, and sends the change to iCloud before it returns.
+- **Review screenshots.** `ReviewScreenshots.testSleepTimer` (`-liveActivityReview sleep`, `-sleepReview awake | asleep`).

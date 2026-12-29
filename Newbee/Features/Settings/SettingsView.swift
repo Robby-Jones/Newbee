@@ -36,7 +36,7 @@ struct SettingsView: View {
                 Section {
                     SettingsPageRow(
                         .notifications, title: "Notifications", systemImage: "bell",
-                        value: preferences.reminders.needsNotifications ? String(localized: "On") : String(localized: "Off")
+                        value: preferences.needsNotifications ? String(localized: "On") : String(localized: "Off")
                     )
                 }
                 LiveActivitiesSection()
@@ -647,7 +647,7 @@ private struct RemindersSection: View {
     var body: some View {
         let settings = preferences.reminders
         Section {
-            if reminders?.permission == .notDetermined, settings.needsNotifications {
+            if reminders?.permission == .notDetermined, preferences.needsNotifications {
                 Button {
                     Task { await reminders?.requestPermission() }
                 } label: {
@@ -655,7 +655,7 @@ private struct RemindersSection: View {
                 }
                 .accessibilityIdentifier("settings.allowNotifications")
             }
-            if reminders?.permission == .denied, settings.needsNotifications {
+            if reminders?.permission == .denied, preferences.needsNotifications {
                 Button {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                 } label: {
@@ -694,10 +694,21 @@ private struct RemindersSection: View {
                     }
                 }
             }
+
+            Toggle("Wake-up reminder", isOn: $preferences.wakeUpReminder.isEnabled)
+                .accessibilityIdentifier("settings.wakeUpToggle")
+            if preferences.wakeUpReminder.isEnabled {
+                Picker("Remind after", selection: $preferences.wakeUpReminder.interval) {
+                    ForEach(WakeUpReminderSettings.intervalChoices, id: \.self) { interval in
+                        Text(DurationText.short(interval)).tag(interval)
+                    }
+                }
+                .accessibilityIdentifier("settings.wakeUpInterval")
+            }
         } header: {
             SettingsSectionHeader(
                 "Notifications",
-                info: String(localized: "A gentle nudge, not medical advice. Quiet hours hold feeding reminders until morning; \u{201C}Still feeding?\u{201D} asks when one side or a pause runs long, in case the timer was left on."),
+                info: String(localized: "A gentle nudge, not medical advice. Quiet hours hold feeding reminders until morning; \u{201C}Still feeding?\u{201D} asks when one side or a pause runs long, in case the timer was left on. The wake-up reminder says when your baby has been asleep for the time you pick, even during quiet hours."),
                 identifier: "notifications"
             )
         } footer: {
@@ -713,6 +724,10 @@ private struct RemindersSection: View {
                 }
             }
         }
+        // `NewbeeApp` moves the reminder itself, with the sleep Live Activity.
+        .onChange(of: preferences.wakeUpReminder.isEnabled) { _, isOn in
+            if isOn { Task { await reminders?.requestPermission() } }
+        }
     }
 
     private var nextReminderText: String? {
@@ -721,6 +736,7 @@ private struct RemindersSection: View {
         return switch next.kind {
         case .feedDue: String(localized: "Next feeding reminder: \(time).")
         case .stillFeeding: String(localized: "\u{201C}Still feeding?\u{201D} check at \(time).")
+        case .wakeUp: String(localized: "Wake-up reminder at \(time).")
         }
     }
 
@@ -743,6 +759,7 @@ private struct RemindersSection: View {
 private struct LiveActivitiesSection: View {
     @Environment(\.openURL) private var openURL
     @Environment(FeedingSessionUIModel.self) private var sessionModel: FeedingSessionUIModel?
+    @Environment(SleepUIModel.self) private var sleepModel: SleepUIModel?
     @State private var enabled = ActivityAuthorizationInfo().areActivitiesEnabled
     @State private var refreshState = RefreshState.ready
     /// Why the last refresh didn't bring the activity back; cleared on the next tap.
@@ -784,7 +801,7 @@ private struct LiveActivitiesSection: View {
         } header: {
             SettingsSectionHeader(
                 "Live Activities",
-                info: String(localized: "While a breastfeed runs, the timer and side buttons stay on the Lock Screen and in the Dynamic Island. After you end a feed, it counts the time since the last feed, with a + to open Newbee for the next one. If it's gone or looks wrong, Refresh Live Activity puts it back."),
+                info: String(localized: "While a breastfeed runs, the timer and side buttons stay on the Lock Screen and in the Dynamic Island. After you end a feed, it counts the time since the last feed, with a + to open Newbee for the next one. The sleep timer has one of its own. If one is gone or looks wrong, Refresh Live Activity puts it back."),
                 identifier: "liveActivities"
             )
         }
@@ -829,6 +846,7 @@ private struct LiveActivitiesSection: View {
         refreshState = .refreshing
         Task {
             let result = await sessionModel.refreshLiveActivity()
+            await sleepModel?.refreshLiveActivity()
             enabled = ActivityAuthorizationInfo().areActivitiesEnabled
             refreshProblem = Self.problem(for: result)
             withAnimation(.snappy) { refreshState = result == .shown ? .refreshed : .failed }

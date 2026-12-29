@@ -4,10 +4,11 @@ import Testing
 
 // MARK: - Fakes
 
-/// A dictionary-backed store of feeds and babies.
+/// A dictionary-backed store of feeds, sleeps and babies.
 @MainActor
 final class InMemorySyncStore: SyncLocalStore {
     var feeds: [UUID: FeedPayload] = [:]
+    var sleeps: [UUID: SleepPayload] = [:]
     var babies: [UUID: BabyPayload] = [:]
     var photos: [UUID: Data] = [:]
     var shift: NightShift?
@@ -20,6 +21,9 @@ final class InMemorySyncStore: SyncLocalStore {
         var items: [SyncKey: SyncLocalItem] = [:]
         for feed in feeds.values {
             items[feed.key] = SyncLocalItem(fingerprint: feed.fingerprint(), changedAt: feed.modifiedAt)
+        }
+        for sleep in sleeps.values {
+            items[sleep.key] = SyncLocalItem(fingerprint: sleep.fingerprint(), changedAt: sleep.modifiedAt)
         }
         for baby in babies.values {
             items[baby.key] = SyncLocalItem(fingerprint: baby.fingerprint(attachment: photos[baby.id]), changedAt: baby.createdAt)
@@ -35,6 +39,7 @@ final class InMemorySyncStore: SyncLocalStore {
         guard let id = UUID(uuidString: key.id) else { return nil }
         switch key.kind {
         case .feed: return feeds[id]?.content()
+        case .sleep: return sleeps[id]?.content()
         case .baby: return babies[id]?.content(attachment: photos[id])
         case .nightShift: return nil
         }
@@ -51,6 +56,10 @@ final class InMemorySyncStore: SyncLocalStore {
                 if let notesLimit { feed.notes = String(feed.notes.prefix(notesLimit)) }
                 feeds[feed.id] = feed
                 stored[key] = feed.fingerprint()
+            case .sleep:
+                guard let sleep = SleepPayload.decode(content) else { continue }
+                sleeps[sleep.id] = sleep
+                stored[key] = sleep.fingerprint()
             case .baby:
                 guard let baby = BabyPayload.decode(content) else { continue }
                 babies[baby.id] = baby
@@ -71,6 +80,7 @@ final class InMemorySyncStore: SyncLocalStore {
             if key.kind == .nightShift { shift = nil }
             guard let id = UUID(uuidString: key.id) else { continue }
             feeds[id] = nil
+            sleeps[id] = nil
             babies[id] = nil
             photos[id] = nil
         }
@@ -688,4 +698,33 @@ struct SyncCoreTests {
 enum PinnedFingerprints {
     static let feed: Int64 = 7_465_518_140_352_207_749
     static let baby: Int64 = -703_567_800_009_309_635
+}
+
+// MARK: - Sleep
+
+@MainActor
+@Suite("Sync sleep")
+struct SleepSyncTests {
+    @Test func aSleepStartedOnOnePhoneEndsFromTheOther() throws {
+        let clock = TestClock(wall: start)
+        let zone = FakeCloudZone()
+        let mine = FakeDevice(zone: zone, clock: clock)
+        let theirs = FakeDevice(zone: zone, clock: clock)
+        let id = UUID()
+        mine.store.sleeps[id] = SleepPayload(
+            id: id, startedAt: start, endedAt: nil, timeZoneID: "America/Chicago", notes: "", createdAt: start, modifiedAt: start
+        )
+        try syncUntilQuiet(mine, theirs)
+        #expect(theirs.store.sleeps[id] == mine.store.sleeps[id])
+
+        clock.advance(by: 3600)
+        theirs.store.sleeps[id]?.endedAt = clock.now
+        theirs.store.sleeps[id]?.modifiedAt = clock.now
+        try syncUntilQuiet(mine, theirs)
+        #expect(mine.store.sleeps[id]?.endedAt == clock.now)
+
+        mine.store.sleeps[id] = nil
+        try syncUntilQuiet(mine, theirs)
+        #expect(theirs.store.sleeps.isEmpty)
+    }
 }

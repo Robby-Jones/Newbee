@@ -31,6 +31,10 @@ final class AppDependencies {
     let bottleLog: BottleLog
     /// Pumping sessions: entered by hand like bottles, never counted as feeds.
     let pumpLog: PumpLog
+    /// The sleep timer: naps and night sleep, separate from feeds.
+    let sleepLog: SleepLog
+    /// The sleep timer's Live Activity. `nil` for in-memory stores, like `homeWidget`.
+    let sleepActivity: SleepActivityCoordinator?
     /// Units, presets, reminders and appearance (App Group `UserDefaults`).
     let preferences: AppPreferences
     /// Feed-due and "Still feeding?" local notifications.
@@ -57,6 +61,7 @@ final class AppDependencies {
         clock: any AppClock = SystemClock(),
         storage: PersistenceController.Storage? = nil,
         liveActivity: (any LiveActivitySyncing)? = nil,
+        sleepActivityClient: (any SleepActivityClient)? = nil,
         notifications: (any NotificationClient)? = nil,
         alarms: (any NightAlarmClient)? = nil,
         defaults: UserDefaults? = nil
@@ -109,15 +114,18 @@ final class AppDependencies {
         let repository: any FeedingRepository
         let bottleRepository: any BottleRepository
         let pumpRepository: any PumpRepository
+        let sleepRepository: any SleepRepository
         if let container {
             repository = SwiftDataFeedingRepository(container: container)
             bottleRepository = SwiftDataBottleRepository(container: container)
             pumpRepository = SwiftDataPumpRepository(container: container)
+            sleepRepository = SwiftDataSleepRepository(container: container)
         } else {
             let reason = error?.localizedDescription ?? "unknown error"
             repository = UnavailableFeedingRepository(reason: reason)
             bottleRepository = UnavailableBottleRepository(reason: reason)
             pumpRepository = UnavailablePumpRepository(reason: reason)
+            sleepRepository = UnavailableSleepRepository(reason: reason)
         }
         bottleLog = BottleLog(repository: bottleRepository, clock: clock)
         pumpLog = PumpLog(repository: pumpRepository, clock: clock)
@@ -128,6 +136,15 @@ final class AppDependencies {
             cloudIsOn: syncSwitch?.isOn ?? false
         )
         self.preferences = preferences
+        if let container {
+            SleepReviewData.seedIfRequested(into: container, preferences: preferences, clock: clock)
+        }
+        let sleepLog = SleepLog(repository: sleepRepository, clock: clock)
+        self.sleepLog = sleepLog
+        let babyName: @MainActor () -> String = { [container] in
+            guard let context = container?.mainContext else { return "" }
+            return Baby.primary(in: context)?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
 
         let isInMemory: Bool
         if case .inMemory = resolvedStorage { isInMemory = true } else { isInMemory = false }
@@ -143,11 +160,13 @@ final class AppDependencies {
             preferences: preferences,
             feedingRepository: repository,
             bottleRepository: bottleRepository,
+            sleepRepository: sleepRepository,
             // Only the real store notifies: UI tests, previews and test stores never prompt.
-            client: notifications ?? (isAppStore ? SystemNotificationClient() : NoNotificationClient()),
+            client: notifications ?? (isAppStore ? SystemNotificationClient() : NoNotificationClient(looksAllowed: ScreenshotSampleData.isRequested)),
             clock: clock,
             alarms: nightAlarms
         )
+        reminders.babyName = babyName
         self.reminders = reminders
         let nightShift = NightShiftModel(
             store: nightShiftStore, preferences: preferences, sharing: sharing, engine: engine,
@@ -179,10 +198,7 @@ final class AppDependencies {
                 planner: LiveActivityPlanner(staleAfter: policy.effectiveThreshold)
             )
         }
-        (activity as? LiveActivityCoordinator)?.babyName = { [container] in
-            guard let context = container?.mainContext else { return "" }
-            return Baby.primary(in: context)?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        }
+        (activity as? LiveActivityCoordinator)?.babyName = babyName
         (activity as? LiveActivityCoordinator)?.countFrom = { [preferences] in
             preferences.reminders.basis
         }
@@ -197,6 +213,23 @@ final class AppDependencies {
         }
         (activity as? LiveActivityCoordinator)?.startingSide = { [preferences] in
             preferences.startingSide
+        }
+        var sleepClient = sleepActivityClient
+        if sleepClient == nil, !isInMemory { sleepClient = ActivityKitSleepClient() }
+        if let sleepClient {
+            sleepActivity = SleepActivityCoordinator(client: sleepClient, clock: clock) { [sleepLog, reminders, preferences] in
+                sleepLog.running.map {
+                    SleepActivityAttributes.ContentState(
+                        sleepID: $0.id,
+                        startedAt: $0.startedAt,
+                        remindAt: reminders.wakeUpTime(for: $0),
+                        theme: preferences.colorTheme,
+                        cardColor: preferences.liveActivityColor
+                    )
+                }
+            }
+        } else {
+            sleepActivity = nil
         }
         // The Home Screen widget hears about every change the Live Activity does, so it wraps
         // the Live Activity's sync (only for the real store: the widget reads the App Group).
@@ -260,6 +293,22 @@ final class AppDependencies {
         }
     }
 
+    /// The sleep timer started, ended or was edited: moves the wake-up reminder, then the Live
+    /// Activity.
+    func sleepDidChange() async {
+        await withBackgroundTime("Newbee sleep") {
+            await reminders.reschedule()
+            await sleepActivity?.sync()
+        }
+    }
+
+    /// The store changed without going through `sleepLog` (iCloud, "Delete all data"), or the app
+    /// came forward: re-reads the running sleep first.
+    func sleepDidReload() async {
+        sleepLog.reload()
+        await sleepDidChange()
+    }
+
     /// Runs `work`, asking iOS for a little time so it finishes even if the app goes to the
     /// background meanwhile (the parent locks the phone right after saving), or was only woken
     /// in the background for it.
@@ -274,5 +323,17 @@ final class AppDependencies {
     /// perform a Live Activity intent (a view `.task` might never run then).
     func registerLiveActivityIntents() {
         LiveActivityIntentRouter.register(liveActivityButtons)
+        SleepActivityIntentRouter.register(self)
+    }
+}
+
+/// "Woke up" on the sleep Live Activity.
+extension AppDependencies: SleepActivityCommandHandling {
+    func wakeUp(sleepID: UUID) async {
+        // A failed save leaves the timer running, and the activity stays with it.
+        _ = try? sleepLog.wake(id: sleepID)
+        await sleepDidChange()
+        // The button may be all iOS woke the app for: the change goes to iCloud before it returns.
+        cloudEngine?.sendBeforeSuspending()
     }
 }

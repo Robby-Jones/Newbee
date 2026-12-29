@@ -6,6 +6,9 @@ public enum SyncRecordKind: String, Codable, Sendable, CaseIterable, Hashable {
     case feed = "Feed"
     /// Who is on duty tonight on a shared log (`NightShift`).
     case nightShift = "NightShift"
+    /// A nap or night's sleep (`SleepPayload`). Its own type rather than another `Feed`: builds
+    /// from before sleep read an unknown kind of feed as a breastfeed, and skip unknown types.
+    case sleep = "Sleep"
 }
 
 /// Identifies one synced item on every device: its kind and its ID (the record name).
@@ -224,6 +227,33 @@ public struct FeedPayload: SyncPayload, Hashable {
     public var key: SyncKey { SyncKey(kind: .feed, id: id) }
 }
 
+/// A nap or night's sleep, running until `endedAt` is set.
+public struct SleepPayload: SyncPayload, Hashable {
+    public static let kind = SyncRecordKind.sleep
+
+    public var id: UUID
+    public var startedAt: Date
+    public var endedAt: Date?
+    public var timeZoneID: String
+    public var notes: String
+    public var createdAt: Date
+    public var modifiedAt: Date
+
+    public init(
+        id: UUID, startedAt: Date, endedAt: Date?, timeZoneID: String, notes: String, createdAt: Date, modifiedAt: Date
+    ) {
+        self.id = id
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.timeZoneID = timeZoneID
+        self.notes = notes
+        self.createdAt = createdAt
+        self.modifiedAt = modifiedAt
+    }
+
+    public var key: SyncKey { SyncKey(kind: .sleep, id: id) }
+}
+
 extension FeedPayload.Segment {
     /// By start time; the ID breaks ties so the order never depends on the device.
     public static func inOrder(_ lhs: Self, _ rhs: Self) -> Bool {
@@ -241,6 +271,7 @@ public enum SyncCodec {
         case .baby: BabyPayload.decode(content)?.fingerprint(attachment: content.attachment)
         case .feed: FeedPayload.decode(content)?.fingerprint()
         case .nightShift: NightShift.decode(content)?.fingerprint()
+        case .sleep: SleepPayload.decode(content)?.fingerprint()
         }
     }
 }

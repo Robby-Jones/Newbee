@@ -82,12 +82,26 @@ The spec's example (2:15 L 12 min → R 9 min → end 2:36) is stored as 1 sessi
 
 A pumping session is a completed `FeedingSession` with `kind = pump`, `source = manual`, `PumpDetails` and no segments; `endedAt = startedAt + duration`. It is entered by hand like a bottle (the earlier plan to time it with `FeedingSegment`s was dropped for manual entry). **Pumping is not a feed**: `completedFeeds` queries exclude `kind = pump`, so it never counts toward feed totals, gaps, reminders, Insights or the suggested side. `completedPumps` reads pumping sessions.
 
+### `SleepSession` (V5)
+A nap or a night's sleep, timed from Home or added by hand.
+
+| Property | Type | Notes |
+|---|---|---|
+| `id` | `UUID` | Also the CloudKit record name |
+| `startedAt` | `Date` | Fell asleep |
+| `endedAt` | `Date?` | Woke up; `nil` while the timer runs |
+| `notes` | `String` | |
+| `timeZoneID` | `String` | |
+| `createdAt`, `modifiedAt` | `Date` | |
+
+**Sleep is not a feed**: it never counts toward feed totals, gaps or the feeding reminder, and a feed can start while it runs. Nap or night follows from the start time (7:00 PM to 6:00 AM is night, `SleepPeriod`) and isn't stored. One sleep runs at a time; if both phones started one before syncing, waking up keeps the earliest and deletes the rest (`SleepLog.wake`). It isn't related to `Baby`: there is one profile.
+
 ### Future (designed now)
 - **Combination feed**: one session with `kind = combo`, both segments *and* `BottleDetails`. No restructuring needed.
-- **Diaper/sleep logs**: separate `@Model`s on `Baby`, not overloading `FeedingSession`.
+- **Diaper logs**: a separate `@Model`, like `SleepSession`, not overloading `FeedingSession`.
 
 ### Not in SwiftData
-- **AppPreferences**: App Group `UserDefaults` keys: `volumeUnit`, `bottlePresets` (JSON `[Double]` in mL), `pump.volumeUnit` (follows `volumeUnit` until set), `pump.presets` (per-side `[Double]` in mL), `pump.totalOnly` (Bool, Log Pumping asks for one total) and `pump.totalPresets` (`[Double]` in mL; both synced), `reminder.enabled`, `reminder.intervalMinutes`, `reminder.quietStart`, `reminder.quietEnd`, `reminder.basis` (`start`/`end`), `stillFeeding.minutes`, `nightShift.morningMinute` (last picked on-call end time, the default next time, synced), `nightShift.alarm` (per device), `breast.startingSide` (`alternate`/`alwaysLeft`/`alwaysRight`) and `breast.switchFrom` (`ended`/`started`; Settings → Breastfeeding "Suggested starting side", synced), `nightShift.shift`, `nightShift.me` and `nightShift.dismissedSummary` (On-Call Shift, docs/NIGHT_SHIFT.md), `appearance`, `intervalDefinition`, `onboardingComplete`, `schemaVersionSeen`.
+- **AppPreferences**: App Group `UserDefaults` keys: `volumeUnit`, `bottlePresets` (JSON `[Double]` in mL), `pump.volumeUnit` (follows `volumeUnit` until set), `pump.presets` (per-side `[Double]` in mL), `pump.totalOnly` (Bool, Log Pumping asks for one total) and `pump.totalPresets` (`[Double]` in mL; both synced), `reminder.enabled`, `reminder.intervalMinutes`, `reminder.quietStart`, `reminder.quietEnd`, `reminder.basis` (`start`/`end`), `stillFeeding.minutes`, `wakeUp.enabled` and `wakeUp.minutes` (wake-up reminder, synced), `nightShift.morningMinute` (last picked on-call end time, the default next time, synced), `nightShift.alarm` (per device), `breast.startingSide` (`alternate`/`alwaysLeft`/`alwaysRight`) and `breast.switchFrom` (`ended`/`started`; Settings → Breastfeeding "Suggested starting side", synced), `nightShift.shift`, `nightShift.me` and `nightShift.dismissedSummary` (On-Call Shift, docs/NIGHT_SHIFT.md), `appearance`, `intervalDefinition`, `onboardingComplete`, `schemaVersionSeen`.
 - **Bottle presets** are prefs, not entities.
 - **Baby photo** (until V3): one JPEG at `Application Support/BabyPhoto/photo.jpg`. From V3 it lives in `Baby.photoData`, and `BabyPhotoStore` moves an old file into the store on the first launch after the update.
 - With iCloud on, most `AppPreferences` keys are mirrored to iCloud key-value storage (`AppPreferences.Key.synced`; not `onboardingComplete`). See `ICLOUD_SYNC.md`.
@@ -124,4 +138,5 @@ A pumping session is a completed `FeedingSession` with `kind = pump`, `source = 
 - **V2** adds `PumpDetails` and `FeedingSession.pump`. V1 → V2 is a lightweight stage (new entity plus an optional relationship). V1 stays in the code, frozen, so older stores can migrate. `PumpPersistenceTests.versionOneStoreMigrates` writes a V1 store and opens it with V2.
 - **V3** adds `Baby.photoData` (`@Attribute(.externalStorage)`, a JPEG with its longest side 600 px) so the photo syncs, and changes `Baby.sessions` from `.cascade` to `.nullify` so merging duplicate profiles from two devices can never delete feeds (`BabyMerge`). V2 → V3 is lightweight. V3 was first synced through SwiftData's CloudKit mirroring. Sync now runs beside the store (`CloudSyncEngine`): each feed travels as one `FeedPayload` record with its segments and details, and the baby as a `BabyPayload`, so a new model property only needs adding to the payload (optional, never renamed), not a CloudKit schema change (`ICLOUD_SYNC.md`).
 - **V4** adds `PumpDetails.isTotalOnly` (default `false`) for pumping logged as one total (Settings › "Log pumping as total only"). The total is stored half on each side so sums and older builds keep working; History shows it as "Total …" and per-side sums leave it out. V3 → V4 is lightweight, so existing sessions keep their sides. It syncs as `FeedPayload.Pump.totalOnly` (`true` or absent).
+- **V5** adds `SleepSession`. V4 → V5 is lightweight (a new entity), and V5 uses the V4 models as they are. It syncs as its own `Sleep` record (`SleepPayload`).
 - A test loads a V1 fixture store and migrates it (see `TESTING.md`).

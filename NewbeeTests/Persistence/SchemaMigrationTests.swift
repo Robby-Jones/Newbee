@@ -8,8 +8,8 @@ import Testing
 /// update locks parents out of their history, so:
 /// - every older schema must still migrate, including a feed that was running when the app
 ///   was updated, and
-/// - the shipped schemas must never change silently. Editing a `NewbeeSchemaV4` model without
-///   adding `NewbeeSchemaV5` and a migration stage makes SwiftData refuse the existing store.
+/// - the shipped schemas must never change silently. Editing a `NewbeeSchemaV5` model without
+///   adding `NewbeeSchemaV6` and a migration stage makes SwiftData refuse the existing store.
 @MainActor
 @Suite("Schema migration")
 struct SchemaMigrationTests {
@@ -129,7 +129,7 @@ struct SchemaMigrationTests {
 
     @Test func theAppOpensTheNewestSchemaInThePlan() {
         let schemas = NewbeeMigrationPlan.schemas
-        #expect(ObjectIdentifier(schemas.last!) == ObjectIdentifier(NewbeeSchemaV4.self))
+        #expect(ObjectIdentifier(schemas.last!) == ObjectIdentifier(NewbeeSchemaV5.self))
         #expect(NewbeeMigrationPlan.stages.count == schemas.count - 1)
         // Each version is new, so SwiftData can tell the stored version from the current one.
         let versions = schemas.map { "\($0.versionIdentifier)" }
@@ -202,12 +202,58 @@ struct SchemaMigrationTests {
         #expect(Self.shape(of: NewbeeSchemaV3.self) == (Self.versionTwoShape + ["Baby.photoData?"]).sorted())
     }
 
-    /// The current schema. If this fails, don't update the list: copy V4 to a new
-    /// `NewbeeSchemaV5`, make the change there, point the aliases and `PersistenceController` at
-    /// V5, and add a V4 → V5 stage to `NewbeeMigrationPlan` (docs/DATA_MODEL.md). New properties
-    /// also go into `FeedPayload` so they sync.
+    static let versionFourShape = (versionTwoShape + ["Baby.photoData?", "PumpDetails.isTotalOnly"]).sorted()
+
+    /// V4 shipped, and V5 still uses its models. It must never change.
     @Test func versionFourIsFrozen() {
-        #expect(Self.shape(of: NewbeeSchemaV4.self) == (Self.versionTwoShape + ["Baby.photoData?", "PumpDetails.isTotalOnly"]).sorted())
+        #expect(Self.shape(of: NewbeeSchemaV4.self) == Self.versionFourShape)
+    }
+
+    /// The current schema. If this fails, don't update the list: copy the model that changes into a
+    /// new `NewbeeSchemaV6`, make the change there, point its alias and `PersistenceController` at
+    /// V6, and add a V5 → V6 stage to `NewbeeMigrationPlan` (docs/DATA_MODEL.md). New properties
+    /// also go into `FeedPayload` or `SleepPayload` so they sync.
+    @Test func versionFiveIsFrozen() {
+        let sleep = ["createdAt", "endedAt?", "id", "modifiedAt", "notes", "startedAt", "timeZoneID"].map { "SleepSession.\($0)" }
+        #expect(Self.shape(of: NewbeeSchemaV5.self) == (Self.versionFourShape + sleep).sorted())
+    }
+
+    /// The V4 → V5 update keeps every feed and the baby, and starts with no sleep.
+    @Test func versionFourStoresMigrateToVersionFive() throws {
+        let url = try temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let sessionID = UUID()
+        do {
+            let schema = Schema(versionedSchema: NewbeeSchemaV4.self)
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
+            let context = container.mainContext
+            let baby = NewbeeSchemaV4.Baby(name: "Millie")
+            context.insert(baby)
+            let session = NewbeeSchemaV4.FeedingSession(id: sessionID, kind: .pump, status: .completed, startedAt: now, source: .manual)
+            session.endedAt = now.addingTimeInterval(900)
+            context.insert(session)
+            session.baby = baby
+            let details = NewbeeSchemaV4.PumpDetails(leftML: 120, rightML: 0, enteredUnit: .milliliters)
+            details.isTotalOnly = true
+            context.insert(details)
+            session.pump = details
+            try context.save()
+        }
+
+        let container = try PersistenceController.makeContainer(.file(url))
+        let context = container.mainContext
+        let session = try #require(try context.fetch(FetchDescriptor<FeedingSession>()).first)
+        #expect(session.id == sessionID)
+        #expect(session.baby?.name == "Millie")
+        #expect(session.pump?.leftML == 120)
+        #expect(session.pump?.isTotalOnly == true)
+        #expect(try context.fetchCount(FetchDescriptor<SleepSession>()) == 0)
+
+        // The new entity can be written to the migrated store.
+        let repository = SwiftDataSleepRepository(container: container)
+        let nap = SleepEntry(startedAt: now, endedAt: now.addingTimeInterval(1_800))
+        try repository.save(nap, modifiedAt: now)
+        #expect(try repository.latestFinishedSleep() == nap)
     }
 
     /// The V3 → V4 update keeps every pumping session as it was logged, with sides.

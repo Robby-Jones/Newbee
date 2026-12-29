@@ -67,7 +67,7 @@ final class ActivityKitClient: LiveActivityClient {
     ) throws -> String {
         let activity = try FeedingActivity.request(
             attributes: attributes,
-            content: ActivityContent(state: state, staleDate: staleDate),
+            content: ActivityContent(state: state, staleDate: staleDate, relevanceScore: state.relevanceScore),
             pushType: nil
         )
         observeState(of: activity)
@@ -90,7 +90,7 @@ final class ActivityKitClient: LiveActivityClient {
         staleDate: Date
     ) async {
         guard let activity = FeedingActivity.activities.first(where: { $0.id == id }) else { return }
-        await activity.update(ActivityContent(state: state, staleDate: staleDate))
+        await activity.update(ActivityContent(state: state, staleDate: staleDate, relevanceScore: state.relevanceScore))
     }
 
     private nonisolated static func endActivity(

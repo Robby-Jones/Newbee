@@ -12,11 +12,11 @@ import UIKit
 /// UI tests only: `-uiTesting -liveActivityReview lockScreen` (or `lockScreenPink`, the pink
 /// theme's blush card, `lockScreenThemes`, one card in each other color theme, `lightCards` /
 /// `darkCards`, every Live Activity color from Settings, `island`, or `carPlay`, the small layout
-/// CarPlay and Apple Watch show). The Home Screen widget too: `homeWidgetLight`,
+/// CarPlay and Apple Watch show), or `sleep`, every state of the sleep activity. The Home Screen widget too: `homeWidgetLight`,
 /// `homeWidgetDark` (every state) and `homeWidgetThemes`.
 struct LiveActivityReviewGallery: View {
     enum Page: String {
-        case lockScreen, lockScreenPink, lockScreenThemes, lightCards, darkCards, island, carPlay
+        case lockScreen, lockScreenPink, lockScreenThemes, lightCards, darkCards, island, carPlay, sleep
         case homeWidgetLight, homeWidgetDark, homeWidgetThemes
     }
 
@@ -43,6 +43,7 @@ struct LiveActivityReviewGallery: View {
             case .darkCards: cards(LiveActivityColor.darkCards)
             case .island: island
             case .carPlay: carPlay
+            case .sleep: sleep
             case .homeWidgetLight: homeWidgets(.light)
             case .homeWidgetDark: homeWidgets(.dark)
             case .homeWidgetThemes: homeWidgetThemes
@@ -205,6 +206,58 @@ struct LiveActivityReviewGallery: View {
         .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(Color.black))
         .environment(\.activityPalette, ActivityPalette.island(.matchTheme, theme: .standard))
         .environment(\.colorScheme, .dark)
+    }
+
+    // MARK: - Sleep
+
+    /// The sleep activity (`SleepActivityContent`) above the since-last-feed card, as on the Lock
+    /// Screen, then once the reminder is due, on a light card, in the island and in CarPlay.
+    private var sleep: some View {
+        let asleep = SleepActivityAttributes.ContentState(
+            sleepID: UUID(), startedAt: .now.addingTimeInterval(-2538), remindAt: .now.addingTimeInterval(4662)
+        )
+        let due = SleepActivityAttributes.ContentState(
+            sleepID: UUID(), startedAt: .now.addingTimeInterval(-7260), remindAt: .now.addingTimeInterval(-60)
+        )
+        let noReminder = SleepActivityAttributes.ContentState(sleepID: UUID(), startedAt: .now.addingTimeInterval(-2538))
+        return VStack(alignment: .leading, spacing: 8) {
+            caption("Lock Screen · asleep, with the since-last-feed card")
+            sleepCard(asleep, palette: .night)
+            SinceLastFeedActivityContent(
+                state: Sample.all[1].state, babyName: Sample.all[1].name,
+                since: Sample.all[1].state.sinceLastFeedStart!, photo: Sample.all[1].photo
+            )
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.black))
+            caption("Reminder due")
+            sleepCard(due, palette: .night)
+            caption("Reminder off · pink theme")
+            sleepCard(noReminder, palette: .blush)
+            caption("Dynamic Island, expanded")
+            SleepActivityContent(state: asleep, isStale: false, style: .island)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 36, style: .continuous).fill(Color.black))
+            caption("CarPlay and Apple Watch")
+            SmallSleepContent(state: asleep, isStale: false)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(width: 300, height: 72)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.black))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 50)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("liveActivityReview.sleep")
+    }
+
+    private func sleepCard(_ state: SleepActivityAttributes.ContentState, palette: ActivityPalette) -> some View {
+        SleepActivityContent(state: state, isStale: false)
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(palette.background))
+            .environment(\.activityPalette, palette)
+            .environment(\.colorScheme, palette.colorScheme)
     }
 
     // MARK: - Home Screen widget

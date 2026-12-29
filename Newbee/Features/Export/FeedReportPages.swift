@@ -446,6 +446,7 @@ private struct LogRow: View {
         switch item {
         case .feed(let row): row.entry.tint
         case .pump: NBColor.pump
+        case .sleep: NBColor.sleep
         }
     }
 
@@ -453,6 +454,7 @@ private struct LogRow: View {
         switch item {
         case .feed(let row): FeedText.title(row.entry, unit: unit)
         case .pump(let entry): PumpText.title(entry, unit: pumpUnit)
+        case .sleep(let entry): SleepText.title(entry)
         }
     }
 
@@ -460,6 +462,7 @@ private struct LogRow: View {
         switch item {
         case .feed(let row): FeedText.sides(row.entry)
         case .pump(let entry): PumpText.detail(entry, unit: pumpUnit)
+        case .sleep: nil
         }
     }
 
@@ -467,6 +470,7 @@ private struct LogRow: View {
         switch item {
         case .feed(let row): row.entry.notes
         case .pump(let entry): entry.notes
+        case .sleep(let entry): entry.notes
         }
     }
 

@@ -25,6 +25,11 @@ struct NewbeeApp: App {
         log: AppDependencies.shared.pumpLog,
         preferences: AppDependencies.shared.preferences
     )
+    @State private var sleepModel = SleepUIModel(
+        log: AppDependencies.shared.sleepLog,
+        onChange: { Task { await AppDependencies.shared.sleepDidChange() } },
+        onRefresh: { await AppDependencies.shared.sleepActivity?.refresh() }
+    )
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -54,7 +59,7 @@ struct NewbeeApp: App {
     private var appContent: some View {
         if let container = dependencies.modelContainer {
             let recovery = dependencies.recovery
-            RootView(sessionModel: sessionModel, bottleModel: bottleModel, pumpModel: pumpModel)
+            RootView(sessionModel: sessionModel, bottleModel: bottleModel, pumpModel: pumpModel, sleepModel: sleepModel)
                 .modelContainer(container)
                 .environment(dependencies.preferences)
                 .environment(dependencies.reminders)
@@ -74,8 +79,9 @@ struct NewbeeApp: App {
                         // Today's bottle and pumping totals roll over at midnight.
                         bottleModel.refresh()
                         pumpModel.refresh()
-                        // Picks up permission changes made in iOS Settings.
-                        Task { await dependencies.reminders.reschedule() }
+                        // Picks up permission changes made in iOS Settings, and starts the sleep
+                        // Live Activity if iOS couldn't in the background.
+                        Task { await dependencies.sleepDidReload() }
                         // Looks for the other phone's changes, in case a push was missed.
                         dependencies.cloudEngine?.appBecameActive()
                     } else if phase == .background {
@@ -89,17 +95,31 @@ struct NewbeeApp: App {
                 .onChange(of: dependencies.preferences.reminders.basis) {
                     Task { await dependencies.sessionManager.reload() }
                 }
-                // Re-draws the Lock Screen Live Activity in the newly chosen color theme.
+                // Re-draws the Lock Screen Live Activities in the newly chosen color theme.
                 .onChange(of: dependencies.preferences.colorTheme) {
-                    Task { await dependencies.sessionManager.reload() }
+                    Task {
+                        await dependencies.sessionManager.reload()
+                        await dependencies.sleepDidChange()
+                    }
                 }
                 // Settings → Appearance → Mode: the Home Screen widget follows it.
                 .onChange(of: dependencies.preferences.appearance) {
                     dependencies.homeWidget?.settingsDidChange()
                 }
-                // Settings → Appearance → Live Activity: re-draws it in the newly picked color.
+                // Settings → Appearance → Live Activity: re-draws them in the newly picked color.
                 .onChange(of: dependencies.preferences.liveActivityColor) {
-                    Task { await dependencies.sessionManager.reload() }
+                    Task {
+                        await dependencies.sessionManager.reload()
+                        await dependencies.sleepDidChange()
+                    }
+                }
+                // Settings → Notifications → Wake-up reminder.
+                .onChange(of: dependencies.preferences.wakeUpReminder) {
+                    Task { await dependencies.sleepDidChange() }
+                }
+                // The sleep Live Activity shows the reminder's time only while it can fire.
+                .onChange(of: dependencies.reminders.permission) {
+                    Task { await dependencies.sleepDidChange() }
                 }
                 // Settings → Appearance → Live Activity → Island icon.
                 .onChange(of: dependencies.preferences.islandIcon) {
@@ -118,7 +138,7 @@ struct NewbeeApp: App {
                 }
                 // Reminder settings changed on another device.
                 .onChange(of: dependencies.preferences.cloudChangeCount) {
-                    Task { await dependencies.reminders.reschedule() }
+                    Task { await dependencies.sleepDidChange() }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)) { _ in
                     Task { await recovery.reconcile() }

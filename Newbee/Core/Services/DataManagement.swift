@@ -54,7 +54,7 @@ extension AppDependencies {
         return url
     }
 
-    /// Deletes every feed and the baby profile (photo included), ends any Live Activity, cancels every
+    /// Deletes every feed, every sleep and the baby profile (photo included), ends any Live Activity, cancels every
     /// notification and resets preferences except appearance. Can't be undone.
     ///
     /// On a shared log (docs/ICLOUD_SYNC.md): the parent who shared it deletes it for both. The
@@ -83,6 +83,9 @@ extension AppDependencies {
             for pump in try context.fetch(FetchDescriptor<PumpDetails>()) {
                 context.delete(pump)
             }
+            for sleep in try context.fetch(FetchDescriptor<SleepSession>()) {
+                context.delete(sleep)
+            }
             for baby in try context.fetch(FetchDescriptor<Baby>()) {
                 context.delete(baby)
             }
@@ -96,6 +99,7 @@ extension AppDependencies {
         babyPhoto.remove()
         // Re-read the now empty store: ends every Live Activity and clears reminders.
         await sessionManager.reload()
+        await sleepDidReload()
         await reminders.removeAll()
     }
 }

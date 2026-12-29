@@ -6,7 +6,7 @@ import SwiftData
 import UIKit
 import os
 
-/// Moves feeds and the baby profile between this phone and iCloud (docs/ICLOUD_SYNC.md).
+/// Moves feeds, sleep and the baby profile between this phone and iCloud (docs/ICLOUD_SYNC.md).
 ///
 /// SwiftData keeps everything on the phone, as before. This sends changes to one CloudKit zone and
 /// takes in the changes other phones made:
@@ -46,6 +46,7 @@ final class CloudSyncEngine {
     private var scanTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
+    private var catchUpTask: Task<Void, Never>?
     /// Records the server refused, and when to try each again.
     private var blocked: [SyncKey: (until: Date, delay: TimeInterval)] = [:]
     /// The running fetch or send of each engine, for the Settings status.
@@ -88,6 +89,7 @@ final class CloudSyncEngine {
             })
         }
         enqueuePending()
+        fetchSkippedKinds()
     }
 
     /// True between `start()` and `stop()`.
@@ -105,6 +107,8 @@ final class CloudSyncEngine {
         observers = []
         scanTask?.cancel()
         retryTask?.cancel()
+        catchUpTask?.cancel()
+        catchUpTask = nil
         // Events from the old engines are ignored from here on (`handleEvent`).
         privateEngine = nil
         sharedEngine = nil
@@ -172,6 +176,7 @@ final class CloudSyncEngine {
     func appBecameActive() {
         blocked = [:]
         enqueuePending()
+        fetchSkippedKinds()
         Task { [weak self] in
             await self?.fetchAll()
         }
@@ -549,6 +554,42 @@ final class CloudSyncEngine {
             log.error("Couldn't write changes from iCloud: \(error.localizedDescription, privacy: .public)")
             refetchEverything(engine)
         }
+    }
+
+    /// Brings in records of a type an earlier build on this phone didn't know, such as sleep the
+    /// other parent logged before this phone was updated. That build skipped them, and CloudKit
+    /// never hands a record to the same engine twice, so they are looked up once with a query. A
+    /// failed one (offline, or a type that isn't deployed yet) is tried again later.
+    private func fetchSkippedKinds() {
+        let kinds = state.skippedKinds
+        guard isRunning, !kinds.isEmpty, catchUpTask == nil else { return }
+        let zoneID = activeZoneID
+        let database = activeDatabase
+        catchUpTask = Task { [weak self] in
+            defer { self?.catchUpTask = nil }
+            do {
+                var records: [SyncRecord] = []
+                for kind in kinds {
+                    let query = CKQuery(recordType: kind.rawValue, predicate: NSPredicate(value: true))
+                    var page = try await database.records(matching: query, inZoneWith: zoneID)
+                    records += Self.syncRecords(page.matchResults)
+                    while let cursor = page.queryCursor {
+                        page = try await database.records(continuingMatchFrom: cursor)
+                        records += Self.syncRecords(page.matchResults)
+                    }
+                }
+                guard let self, !Task.isCancelled, zoneID == self.activeZoneID, let engine = self.activeEngine else { return }
+                self.receive(modifications: records, deletions: [], from: engine)
+                self.state.syncedKinds = SyncRecordKind.allCases.map(\.rawValue)
+                self.persistSoon()
+            } catch {
+                self?.log.notice("Couldn't look up earlier records: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    private static func syncRecords(_ results: [(CKRecord.ID, Result<CKRecord, any Error>)]) -> [SyncRecord] {
+        results.compactMap { _, result in (try? result.get()).flatMap(CloudRecordCoding.syncRecord(from:)) }
     }
 
     private func refetchEverything(_ engine: CKSyncEngine) {

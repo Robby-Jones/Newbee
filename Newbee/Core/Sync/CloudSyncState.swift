@@ -30,6 +30,14 @@ struct CloudSyncState: Codable {
     var joinedZone: Zone?
     /// Whether this parent's own zone is known to exist in iCloud.
     var ownZoneExists = false
+    /// The record types this phone takes in. `nil` in state saved before sleep existed.
+    var syncedKinds: [String]?
+
+    /// Record types this build syncs that an earlier build on this phone skipped as unknown.
+    var skippedKinds: [SyncRecordKind] {
+        let synced = syncedKinds ?? [SyncRecordKind.baby, .feed, .nightShift].map(\.rawValue)
+        return SyncRecordKind.allCases.filter { !synced.contains($0.rawValue) }
+    }
 }
 
 /// Reads and writes `CloudSyncState` as one file in the App Group container.
